@@ -345,7 +345,7 @@ class _AuthenticationWrapperState extends State<AuthenticationWrapper>
               onCart: _openCart,
               onSearch: _openSearch,
               onCallCenter: _callSupport,
-              onStore: _selectStore,
+              onStore: homeData.stores.isEmpty ? null : _selectStore,
               onPromo: _openPromotion,
               onActiveOrder: (order) => _push(OrderDetailPage(order: order.source)),
               onBonusHistory: () => _navigate(AppDestination.bonuses),
@@ -413,12 +413,11 @@ class _AuthenticationWrapperState extends State<AuthenticationWrapper>
         if (!current()) return;
         _businessLoaded = true;
       }
-      final cartStore = cart.hasActiveItems ? cart.businessId : null;
+      final hasCart = cart.hasActiveItems;
       final data = await HomeDataSource(
         session: _authenticatedSession,
-        businessId: cartStore ??
-            (cart.hasUnresolvedBusiness ? null : selected.selectedBusinessId),
-        allowDefaultBusiness: !cart.hasUnresolvedBusiness,
+        businessId: hasCart ? cart.businessId : selected.selectedBusinessId,
+        allowDefaultBusiness: !hasCart,
         onBusinessSelected: (business) async {
           if (!current()) return false;
           final id = BusinessProvider.idOf(business);
@@ -704,11 +703,13 @@ class _AuthenticationWrapperState extends State<AuthenticationWrapper>
       Navigator.of(context).popUntil((route) => route == open);
       return;
     }
+    final data = _homeData;
     final route = MaterialPageRoute<void>(
       builder: (_) => CartPage(
-        businessId: _homeData?.storeId,
-        address: _homeData?.storeAddress,
-        onCheckout: () => _push(const CheckoutPage()),
+        businessId: data?.storeId,
+        address: data?.storeAddress,
+        onCheckout:
+            data?.storeId == null ? null : () => _push(const CheckoutPage()),
         onCatalog: () => Navigator.of(context).maybePop(),
       ),
     );

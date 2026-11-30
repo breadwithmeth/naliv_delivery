@@ -21,6 +21,7 @@ import 'package:naliv_delivery/model/cart_item.dart';
 import 'package:naliv_delivery/utils/business_provider.dart';
 import 'package:naliv_delivery/utils/cart_provider.dart';
 import 'package:naliv_delivery/utils/liked_items_provider.dart';
+import 'package:naliv_delivery/ui/app_cart_button.dart';
 import 'package:naliv_delivery/ui/app_icon.dart';
 import 'package:naliv_delivery/ui/product_card.dart';
 import 'package:naliv_delivery/widgets/authentication_wrapper.dart';
@@ -196,6 +197,150 @@ void main() {
     client.close();
     fixture.close();
   });
+
+  for (final (scenario, withCart, disabledRow, hasReplacement) in [
+    ('missing store', false, false, true),
+    ('disabled store with a saved cart', true, true, true),
+    ('no available stores', false, false, false),
+  ]) {
+    testWidgets('home opens after losing the saved store: $scenario',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(375, 812));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues(
+        {...surfaceFixturePreferences}..remove('auth_token'),
+      );
+      if (withCart) {
+        final savedCart = CartProvider();
+        expect(
+          await savedCart.replaceForBusiness(1, [
+            CartItem(
+              itemId: 17,
+              name: 'Товар из сохранённой корзины',
+              price: 1000,
+              quantity: 1,
+              stepQuantity: 1,
+              image: '',
+              selectedVariants: const [],
+              promotions: const [],
+            ),
+          ]),
+          isTrue,
+        );
+        savedCart.dispose();
+      }
+      final business = BusinessProvider();
+      final cart = CartProvider();
+      addTearDown(business.dispose);
+      addTearDown(cart.dispose);
+      final fixture = SurfaceFixtureClient();
+      addTearDown(fixture.close);
+      SurfaceFixtureClient.resetUnexpectedRequests();
+      final promotionStores = <String?>[];
+
+      await http.runWithClient(() async {
+        await tester.pumpWidget(MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: cart),
+            ChangeNotifierProvider.value(value: business),
+            ChangeNotifierProvider(create: (_) => ThemeController()),
+            ChangeNotifierProvider(create: (_) => LikedItemsProvider()),
+          ],
+          child: MaterialApp(
+            theme: withCart ? AppTheme.dark() : AppTheme.light(),
+            home: AuthenticationWrapper(
+              ageConfirmation: AgeConfirmationSession.inMemory(confirmed: true),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        final storeCard = find.byKey(const ValueKey('home-store-card'));
+        expect(storeCard, findsOneWidget);
+        expect(promotionStores, isEmpty);
+        if (hasReplacement) {
+          if (withCart) {
+            await tester.tap(find.byType(AppCartButton).hitTestable());
+            await tester.pumpAndSettle();
+            expect(find.text('Товар из сохранённой корзины'), findsOneWidget);
+            final checkout = tester.widget<FilledButton>(
+                find.byKey(const ValueKey('cart-checkout-button')));
+            expect(checkout.onPressed, isNull);
+            await tester.tap(find.byTooltip('Назад'));
+            await tester.pumpAndSettle();
+          }
+          Future<void> pickReplacement() async {
+            await tester.tap(storeCard);
+            await tester.pumpAndSettle();
+            expect(find.byKey(const ValueKey('home-store-1')), findsNothing);
+            await tester.tap(find.byKey(const ValueKey('home-store-2')));
+            await tester.pumpAndSettle();
+          }
+
+          await pickReplacement();
+          if (withCart) {
+            await tester.tap(find.text('Отмена'));
+            await tester.pumpAndSettle();
+            expect(cart.businessId, 1);
+            expect(cart.displayItemCount, 1);
+            expect(promotionStores, isEmpty);
+            await pickReplacement();
+            await tester.tap(find.byKey(const ValueKey('confirm-store-change')));
+            await tester.pumpAndSettle();
+          }
+          expect(find.text('Работающий магазин'), findsOneWidget);
+          expect(cart.businessId, 2);
+          expect(cart.hasActiveItems, isFalse);
+          expect(promotionStores, isNotEmpty);
+          expect(promotionStores, everyElement('2'));
+        } else {
+          await tester.tap(find.byWidgetPredicate(
+            (widget) => widget is AppIcon && widget.asset == AppIcons.user,
+          ));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Войти или зарегистрироваться'));
+          await tester.pumpAndSettle();
+          expect(find.byType(LoginPage), findsOneWidget);
+        }
+        expect(SurfaceFixtureClient.unexpectedRequests, isEmpty);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }, () => MockClient((request) async {
+        final url = request.url;
+        if (request.method == 'GET' && url.path == '/api/businesses') {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'businesses': [
+                  if (disabledRow)
+                    {'id': 1, 'name': 'Отключённый магазин', 'enabled': 0},
+                  if (hasReplacement)
+                    {
+                      'id': 2,
+                      'name': 'Работающий магазин',
+                      'address': 'Улица 2',
+                      'city_id': 3,
+                      'enabled': 1,
+                    },
+                ],
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (url.path == '/api/promotions/active') {
+          promotionStores.add(url.queryParameters['business_id']);
+        }
+        final copy = http.Request(request.method, url)
+          ..headers.addAll(request.headers)
+          ..bodyBytes = request.bodyBytes;
+        return http.Response.fromStream(await fixture.send(copy));
+      }));
+    });
+  }
+
   testWidgets('home chooses a store and scopes subsequent catalog requests', (
     tester,
   ) async {

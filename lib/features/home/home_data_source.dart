@@ -31,7 +31,7 @@ class HomeDataSource {
     this.onBusinessSelected,
   });
 
-  // An explicit persisted cart store must never fall back to another store.
+  // A saved selection that is no longer available needs an explicit new choice.
   final int? businessId;
 
   /// A session already verified by the route owner; `null` loads public home.
@@ -52,10 +52,13 @@ class HomeDataSource {
       ApiService.getBusinesses(page: 1, limit: 1000),
       ApiService.getSuperCategories(),
     ).wait;
-    final businesses = _listOf(businessResponse, 'businesses');
-    if (businesses.isEmpty) {
+    final payload = _payloadOf(businessResponse);
+    final businessRows = payload is Map ? payload['businesses'] : payload;
+    if (businessRows is! List) {
       throw StateError('Не удалось загрузить магазины');
     }
+    final businesses = _asList(businessRows)
+      ..removeWhere((row) => _int(row['id']) <= 0 || row['enabled'] == 0);
 
     final business = _pickBusiness(businesses);
     final storeId = business == null ? null : _int(business['id']);
@@ -119,7 +122,6 @@ class HomeDataSource {
     final stores = <HomeStore>[];
     for (final raw in businesses) {
       final id = _int(raw['id']);
-      if (id <= 0) continue;
       final cityId = _cityId(raw['city_id']);
       stores.add(
         HomeStore(
@@ -150,9 +152,15 @@ class HomeDataSource {
     };
 
     return HomeViewData(
-      storeName: _string(business?['name']) ?? 'Выберите магазин',
-      storeAddress: _string(business?['address']) ??
-          'Магазин сохранённой корзины не определён',
+      storeName: _string(business?['name']) ??
+          (stores.isEmpty ? 'Нет доступных магазинов' : 'Выберите магазин'),
+      storeAddress: business != null
+          ? _string(business['address']) ?? ''
+          : stores.isEmpty
+              ? 'Попробуйте позже'
+              : businessId == null
+                  ? 'Магазин сохранённой корзины не определён'
+                  : 'Сохранённый магазин недоступен',
       storeId: storeId,
       storeCityId: _cityId(business?['city_id']),
       stores: stores,
@@ -257,14 +265,13 @@ class HomeDataSource {
   }
 
   Map<String, dynamic>? _pickBusiness(List<Map<String, dynamic>> businesses) {
-    if (businesses.isEmpty) return null;
-    if (businessId != null) {
-      for (final b in businesses) {
-        if (_int(b['id']) == businessId) return b;
-      }
-      throw StateError('Магазин сохранённой корзины недоступен');
+    if (businessId == null) {
+      return allowDefaultBusiness ? businesses.firstOrNull : null;
     }
-    return allowDefaultBusiness ? businesses.first : null;
+    for (final business in businesses) {
+      if (_int(business['id']) == businessId) return business;
+    }
+    return null;
   }
 
   Future<List<HomeBanner>> _loadBanners(int storeId) async {
