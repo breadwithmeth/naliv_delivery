@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.window.SplashScreenView
 import androidx.annotation.NonNull
+import androidx.core.view.WindowCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -32,11 +33,27 @@ class MainActivity : FlutterActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    val fallbackNavigationBarColor = window.navigationBarColor
+    WindowCompat.enableEdgeToEdge(window)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      window.isNavigationBarContrastEnforced = true
+    } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+      // These versions cannot draw dark navigation buttons over light content.
+      window.navigationBarColor = fallbackNavigationBarColor
+    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       splashScreen.setOnExitAnimationListener { splash ->
         splash.remove()
         awaitVisibleDraw()
       }
+    }
+  }
+
+  override fun onPostResume() {
+    super.onPostResume()
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+      // Flutter restores legacy visibility flags here; reapply the inset flags.
+      WindowCompat.setDecorFitsSystemWindows(window, false)
     }
   }
 

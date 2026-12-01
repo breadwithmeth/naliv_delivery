@@ -4,7 +4,7 @@ Flutter delivery app. Production entry: `lib/main.dart` → `AppEntryGate` → `
 
 ## Setup
 
-Use Flutter **3.41+ / Dart 3.11+**; this checkout was exercised with Flutter 3.44.8 / Dart 3.12.2. Check the platform toolchain with `flutter doctor -v`. Windows development and native end-to-end tests require Visual Studio's desktop C++ workload.
+Use Flutter **3.44+ / Dart 3.12+**; this checkout was exercised with Flutter 3.44.8 / Dart 3.12.2. Check the platform toolchain with `flutter doctor -v`. Windows development and native end-to-end tests require Visual Studio's desktop C++ workload.
 
 ```sh
 flutter pub get
@@ -12,7 +12,7 @@ flutter pub get
 
 Keep signing keys, Figma credentials and account tokens local. Android signing configuration has an example at `android/key.properties.example`. Do not commit credentials.
 
-Android release versions come from `pubspec.yaml`, not a second Gradle constant. The build uses Gradle 8.14.3, AGP 8.11.1, Kotlin 2.2.20 and Java/Kotlin target 17; AGP 9 migration is intentionally separate.
+Android release versions come from `pubspec.yaml`, not a second Gradle constant. The build uses Gradle 9.1.0, AGP 9.0.1, Kotlin 2.3.20 and Java/Kotlin target 17. AGP applies optimized resource shrinking to the Flutter release build; legacy Kotlin and Android DSL flags keep existing plugins compatible.
 
 ```sh
 flutter build apk --release

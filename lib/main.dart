@@ -244,25 +244,40 @@ class _MainState extends State<Main> with WidgetsBindingObserver {
       navigatorObservers: _admitted
           ? [browserRouteHistoryObserver, routeObserver, _favoriteRouteObserver, SentryNavigatorObserver()]
           : const [],
-      builder: (context, child) => !_admitted
-          ? child!
-          : ChangeNotifierProvider<AgeConfirmationSession>.value(
-              value: _ageConfirmation,
-              child: CityContactsLauncherScope(
-                launch: widget.contactLauncher,
-                child: _AdmittedApp(
-                  child: ListenableBuilder(
-                    listenable: _ageConfirmation,
-                    child: child,
-                    builder: (context, navigator) => CartPersistenceNotice(
-                      navigatorKey: AppNavigator.key,
-                      enabled: _ageConfirmation.isConfirmed,
-                      child: navigator!,
+      builder: (context, child) {
+        final content = !_admitted
+            ? child!
+            : ChangeNotifierProvider<AgeConfirmationSession>.value(
+                value: _ageConfirmation,
+                child: CityContactsLauncherScope(
+                  launch: widget.contactLauncher,
+                  child: _AdmittedApp(
+                    child: ListenableBuilder(
+                      listenable: _ageConfirmation,
+                      child: child,
+                      builder: (context, navigator) => CartPersistenceNotice(
+                        navigatorKey: AppNavigator.key,
+                        enabled: _ageConfirmation.isConfirmed,
+                        child: navigator!,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
+              );
+        if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+          return content;
+        }
+        final icons = Theme.of(context).brightness == Brightness.dark
+            ? Brightness.light
+            : Brightness.dark;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarIconBrightness: icons,
+            systemNavigationBarIconBrightness: icons,
+          ),
+          child: content,
+        );
+      },
       title: "Градусы24",
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,

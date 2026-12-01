@@ -50,6 +50,19 @@ void main() {
   HttpOverrides.global = network;
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets(
+    'Android delivers both system bar insets to Flutter',
+    (tester) async {
+      await tester.pumpWidget(const SizedBox.expand());
+      await tester.pumpAndSettle();
+
+      final padding = tester.view.viewPadding;
+      expect(padding.top, greaterThan(0));
+      expect(padding.bottom, greaterThan(0));
+    },
+    skip: !Platform.isAndroid,
+  );
+
   testWidgets('catalog purchase reaches paid order history', (tester) async {
     SharedPreferences.setMockInitialValues({
       ...surfaceFixturePreferences,
