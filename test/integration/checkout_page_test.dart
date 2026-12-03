@@ -503,6 +503,56 @@ void main() {
   setUp(() =>
       SharedPreferences.setMockInitialValues({'auth_token': 'fixture-only'}));
 
+  for (final mixed in [false, true]) {
+    testWidgets(
+        mixed
+            ? 'restored cart submits the weighted item and bag without zero rows'
+            : 'restored zero-only cart does not offer a bag-only order',
+        (tester) async {
+      final row = CartItem(
+        itemId: 51,
+        name: 'Сыр',
+        price: 1000,
+        quantity: 0,
+        stepQuantity: 0.25,
+        promotions: const [],
+        selectedVariants: const [],
+      );
+      SharedPreferences.setMockInitialValues({
+        'auth_token': 'fixture-only',
+        'cart_items': jsonEncode({
+          'version': 3,
+          'business_id': 1,
+          'items': [
+            row.toJson(),
+            if (mixed) row.copyWith(itemId: 52, quantity: 0.25).toJson(),
+          ],
+        }),
+      });
+      final fixture = _Fixture();
+      await fixture.initialize(empty: true);
+      await http.runWithClient(() async {
+        await _pump(tester, fixture);
+        if (mixed) {
+          await tester.tap(find.byKey(const ValueKey('checkout-submit')));
+          await tester.pumpAndSettle();
+          final body = fixture.creates.single;
+          expect(body['items'], [
+            {'item_id': 52, 'amount': 0.25, 'options': []},
+            {'item_id': fixture.bagId, 'amount': 1, 'options': []},
+          ]);
+          expect(body['total_amount'], 1080);
+        } else {
+          expect(find.byKey(const ValueKey('checkout-empty')), findsOneWidget);
+          expect(find.byKey(const ValueKey('checkout-submit')), findsNothing);
+          expect(fixture.creates, isEmpty);
+          expect(fixture.cart.items, isEmpty);
+        }
+        await _dispose(tester, fixture);
+      }, () => fixture.client);
+    });
+  }
+
   testWidgets('closing the address sheet retains the draft and applied price',
       (tester) async {
     final fixture = _Fixture();

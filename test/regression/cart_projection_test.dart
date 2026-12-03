@@ -31,9 +31,9 @@ void main() {
     expect(cart.addItem(_row(1, 1)), isTrue);
     expect(cart.getTotalQuantityForItem(1), 2);
     cart.updateQuantity(1, 0);
-    expect(cart.displayGroups.map((group) => group.itemId), [1, 2]);
+    expect(cart.displayGroups.single.itemId, 2);
     expect(cart.activeDisplayGroups.single.itemId, 2);
-    cart.updateQuantity(1, 1);
+    expect(cart.addItem(_row(1, 1)), isTrue);
     cart.removeItem(1);
     expect(cart.getTotalQuantityForItem(1), 0);
     cart.clearCart();
@@ -55,12 +55,12 @@ void main() {
         60.0
       ],
       [
-        [1, 2],
+        [2],
         1,
         40.0
       ],
       [
-        [1, 2],
+        [2, 1],
         2,
         50.0
       ],
@@ -89,13 +89,16 @@ void main() {
     expect(cart.getTotalPrice(), 0);
 
     await cart.loadCart();
-    expect(cart.displayGroups.map((group) => group.itemId), [1, 2]);
+    expect(cart.displayGroups.single.itemId, 1);
     expect(cart.activeDisplayGroups.single.totalQuantity, 3);
     expect(cart.displayItemCount, 1);
     expect(cart.getTotalPrice(), 30);
     expect(cart.getTotalQuantityForItem(1), 3);
 
+    expect(await cart.ensureSaved(), isTrue);
     final prefs = await SharedPreferences.getInstance();
+    final saved = jsonDecode(prefs.getString('cart_items')!) as Map;
+    expect((saved['items'] as List).single['quantity'], 3);
     await prefs.setString(
         'cart_items',
         jsonEncode([
@@ -104,12 +107,91 @@ void main() {
           _row(1, 0).toJson(),
         ]));
     await cart.loadCart();
-    expect(cart.displayGroups.map((group) => group.itemId), [2, 3, 1]);
+    expect(cart.displayGroups.map((group) => group.itemId), [2, 3]);
     expect(cart.activeDisplayGroups.map((group) => group.itemId), [2, 3]);
     expect(cart.displayItemCount, 2);
     expect(cart.getTotalPrice(), 70);
     expect(cart.getTotalQuantityForItem(1), 0);
     expect(cart.toJsonForOrder().map((row) => row['amount']), [2.0, 1.0]);
+  });
+
+  test('zero cannot be added or restored over a valid variant', () async {
+    final cart = CartProvider();
+    addTearDown(cart.dispose);
+    final row = _row(1, 1);
+    final other = row.copyWith(selectedVariants: [
+      {'variant_id': 42},
+    ]);
+    expect(cart.addItem(row), isTrue);
+    expect(cart.addItem(other), isTrue);
+    expect(cart.addItem(_row(2, 0)), isFalse);
+    expect(cart.restoreDisplayGroupRows([row.copyWith(quantity: 0)]), isFalse);
+    expect(cart.getTotalQuantityForItem(1), 2);
+    cart.updateQuantity(1, 0);
+    expect(cart.items.single.selectedVariants, other.selectedVariants);
+    expect(await cart.ensureSaved(), isTrue);
+  });
+
+  for (final residue in [5e-8, -5e-8, 1e-7, -1e-7]) {
+    test('a $residue quantity removes only the selected quarter-step variant',
+        () async {
+      final cart = CartProvider();
+      addTearDown(cart.dispose);
+      final kept = _row(1, 0.5).copyWith(stepQuantity: 0.25);
+      final removed = kept.copyWith(quantity: 0.25, selectedVariants: [
+        {'variant_id': 42},
+      ]);
+      expect(cart.addItem(kept), isTrue);
+      expect(cart.addItem(removed), isTrue);
+
+      cart.updateQuantity(1, residue, removed.selectedVariants);
+
+      expect(cart.items.single.selectedVariants, kept.selectedVariants);
+      expect(cart.toJsonForOrder().single['amount'], 0.5);
+      expect(await cart.ensureSaved(), isTrue);
+    });
+  }
+
+  test('negative and nonfinite quantity edits leave the variant unchanged',
+      () async {
+    final cart = CartProvider();
+    addTearDown(cart.dispose);
+    final row = _row(1, 0.25).copyWith(stepQuantity: 0.25);
+    expect(cart.addItem(row), isTrue);
+    for (final quantity in [
+      -0.25,
+      -2e-7,
+      double.nan,
+      double.infinity,
+      double.negativeInfinity,
+    ]) {
+      cart.updateQuantity(1, quantity);
+      expect(cart.toJsonForOrder().single['amount'], 0.25, reason: '$quantity');
+    }
+    expect(await cart.ensureSaved(), isTrue);
+  });
+
+  test('removing the last decimal step leaves no residual cart line', () async {
+    final cart = CartProvider();
+    addTearDown(cart.dispose);
+    final item = Item.fromJson({
+      'item_id': 17,
+      'name': 'Сыр',
+      'unit': 'кг',
+      'price': 1000,
+      'quantity_step': 0.1,
+      'amount': 5,
+    });
+    for (var i = 0; i < 3; i++) {
+      cart.incrementCatalogItem(item);
+    }
+    expect(cart.getTotalQuantityForItem(17), closeTo(0.3, 1e-12));
+    for (var i = 0; i < 3; i++) {
+      cart.decrementDisplayGroup(cart.activeDisplayGroups.single);
+    }
+    expect(cart.items, isEmpty);
+    expect(cart.toJsonForOrder(), isEmpty);
+    expect(await cart.ensureSaved(), isTrue);
   });
 
   test('picked-litre changes re-derive the gift and keep every bottle', () {

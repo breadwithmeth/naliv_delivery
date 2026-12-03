@@ -8,28 +8,23 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
 import 'frosted_surface.dart';
+import 'glass_motion.dart';
 
-/// A full-bleed frosted bottom bar with a separate sharp foreground.
-///
-/// The bar spans the whole width, sits flush on the bottom edge (under the
-/// system inset) and rounds only its top corners. [dock] is laid out inside it
-/// with [horizontalPadding] on both sides and the bottom safe-area inset plus
-/// [basePadding] below, so callers only describe their own vertical rhythm.
+/// A floating glass lens with a sharp, stationary foreground. Page content
+/// remains visible around all four corners and under the system gesture area.
 ///
 /// A foreground that projects above the bar (the cart stamp) declares how far
 /// with [DockOverhang]; that strip belongs to the foreground's layout box, so
 /// the projecting part stays hit-testable, but the bar starts below it.
 ///
-/// A single glass surface covers the bar, with a shader-lit rim on supported
-/// mobile devices and a painted top edge otherwise. The foreground sits in a
-/// [FrostedScope], so frosted controls on the bar do not blur a second time.
-/// With [MediaQueryData.highContrast] the bar is an opaque surface instead.
+/// Device tilt changes the lens, never the position of its controls. Nested
+/// controls use [FrostedScope] to avoid a second backdrop pass. High contrast
+/// replaces the lens with an opaque material.
 /// There is no loading state: the first frame already has its final geometry.
 class FrostedDock extends StatefulWidget {
   const FrostedDock({
     required this.content,
     required this.dock,
-    this.borderRadius = const BorderRadius.vertical(top: Radius.circular(20)),
     this.tint,
     this.onDockHeightChanged,
     super.key,
@@ -38,22 +33,18 @@ class FrostedDock extends StatefulWidget {
   final Widget content;
   final Widget? dock;
 
-  final BorderRadius borderRadius;
-
   /// Overrides the translucent fill; defaults to a theme-dependent tint.
   final Color? tint;
 
-  /// Reports the bar's height after layout, excluding the bottom safe-area
-  /// inset (which the bar also covers) and any [DockOverhang]. Content that
-  /// must stay clear of the bar reserves this plus the inset. Reports 0 while
-  /// the foreground is empty.
+  /// Reports space to reserve above the bottom safe area, including the gap
+  /// below the lens but excluding any declared [DockOverhang]. Zero when hidden.
   final ValueChanged<double>? onDockHeightChanged;
 
-  /// Space between the foreground and the page's left and right edges.
-  static const double horizontalPadding = AppSpacing.xxxl;
+  static const double _gap = AppSpacing.md;
+  static const double horizontalPadding = _gap + AppSpacing.xxxl;
 
   /// Space under the foreground, on top of the bottom safe-area inset.
-  static const double basePadding = AppSpacing.xs;
+  static const double basePadding = _gap + AppSpacing.md;
 
   @override
   State<FrostedDock> createState() => _FrostedDockState();
@@ -157,11 +148,7 @@ class _FrostedDockState extends State<FrostedDock> {
           ),
           LayoutId(
             id: _DockSlot.backdrop,
-            child: _FrostedBar(
-              borderRadius: widget.borderRadius,
-              tint: widget.tint,
-              opaque: MediaQuery.highContrastOf(context),
-            ),
+            child: IgnorePointer(child: _FrostedBar(tint: widget.tint)),
           ),
           LayoutId(
             id: _DockSlot.dock,
@@ -186,108 +173,153 @@ class _FrostedDockState extends State<FrostedDock> {
   }
 }
 
-/// The translucent bar material, sized by [_DockLayout] to exactly the bar.
+/// Built under tight layout constraints so a collapsed cart never subscribes
+/// to motion or allocates a backdrop filter.
 class _FrostedBar extends StatelessWidget {
-  const _FrostedBar({
-    required this.borderRadius,
-    required this.tint,
-    required this.opaque,
-  });
+  const _FrostedBar({required this.tint});
 
-  final BorderRadius borderRadius;
   final Color? tint;
-  final bool opaque;
-
-  static const bool _enableRefraction =
-      bool.fromEnvironment('GRADUSY_DOCK_REFRACTION', defaultValue: true);
-
-  Widget _edge(Color color, double width) => CustomPaint(
-        painter: _TopEdgePainter(
-          borderRadius: borderRadius,
-          color: color,
-          width: width,
-        ),
-      );
+  static const _enableRefraction = bool.fromEnvironment(
+    'GRADUSY_DOCK_REFRACTION',
+    defaultValue: true,
+  );
 
   @override
-  Widget build(BuildContext context) {
-    if (opaque) {
-      return ClipRRect(
-        borderRadius: borderRadius,
-        child: ColoredBox(
-          color: Color.alphaBlend(
-            tint ?? Frost.tint(context),
-            context.palette.background,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final size = constraints.biggest;
+      if (size.isEmpty) return const SizedBox.shrink();
+      final radius = math.min(36.0, size.shortestSide / 2);
+      if (MediaQuery.highContrastOf(context)) {
+        return DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.circular(radius),
+              side: BorderSide(color: Frost.edge(context)),
+            ),
+            color: Color.alphaBlend(
+              tint ?? Frost.tint(context),
+              context.palette.background,
+            ),
           ),
-          child: _edge(Frost.edge(context), 0.5),
+        );
+      }
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      final shape = LiquidRoundedSuperellipse(borderRadius: radius);
+      final mobile =
+          !kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS);
+      final refract =
+          mobile &&
+          _enableRefraction &&
+          !MediaQuery.disableAnimationsOf(context) &&
+          ui.ImageFilter.isShaderFilterSupported;
+      // Apple's iOS/macOS 27 regular material, as the glass package calibrated
+      // it against native captures: a frost cloud with boosted saturation
+      // instead of a flat tint, a darkened edge and two rim light lobes. Our
+      // glyphs do not flip light/dark like Apple's, so the dark material dims
+      // bright content under the white total a little more.
+      final material = dark
+          ? LiquidGlassSettings.ios27Dark.copyWith(
+              glassColor: tint ?? const Color(0x47141416),
+              bodyShade: 0.5,
+            )
+          : LiquidGlassSettings.ios27Light.copyWith(
+              glassColor: tint,
+              // Without the native frost the fallback's thin rim shade
+              // vanishes on white; its meniscus absorption keeps the edge.
+              edgeAbsorption: refract ? null : 0.42,
+            );
+      // Larger glass reads as thicker, with a stronger lens band at the rim.
+      final depth = (size.height * 0.55).clamp(32.0, 52.0);
+      Widget lens(BuildContext context, Offset tilt) => AdaptiveGlass(
+        shape: shape,
+        settings: material.copyWith(
+          thickness: depth * (1 + 0.08 * tilt.dy),
+          lightAngle: material.lightAngle + tilt.dx * 0.9,
+        ),
+        quality: refract ? GlassQuality.premium : GlassQuality.standard,
+        allowElevation: false,
+        child: CustomPaint(
+          painter: _KeyFillPainter(tilt: tilt, dark: dark, radius: radius),
+          child: const SizedBox.expand(),
         ),
       );
-    }
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final fill = tint ??
-        (dark ? const Color(0xBD282625) : const Color(0xB3F4F5F4));
-    final refract = _enableRefraction &&
-        !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS) &&
-        !MediaQuery.disableAnimationsOf(context) &&
-        ui.ImageFilter.isShaderFilterSupported;
-    return AdaptiveGlass(
-      shape: liquidShapeFor(borderRadius),
-      settings: Frost.glass(
-        context,
-        tint: fill,
-        blur: 2,
-        refractingDock: refract,
-      ),
-      quality: refract ? GlassQuality.premium : GlassQuality.standard,
-      allowElevation: false,
-      child: refract
-          ? const SizedBox.expand()
-          : _edge(
-              dark
-                  ? Colors.white.withValues(alpha: 0.18)
-                  : Colors.black.withValues(alpha: 0.14),
-              0.75,
-            ),
-    );
-  }
+      return refract
+          ? GlassMotionBuilder(builder: lens)
+          : lens(context, Offset.zero);
+    },
+  );
 }
 
-/// An outline of the bar's rounded top, cut off where the straight
-/// sides begin so nothing is drawn along the screen edge or the bottom.
-class _TopEdgePainter extends CustomPainter {
-  const _TopEdgePainter({
-    required this.borderRadius,
-    required this.color,
-    required this.width,
+/// The broad key and fill light of the 27 material: a soft glow across the
+/// lit half of the body and a weaker bounce opposite, so the whole surface
+/// reads as a dome rather than a flat pane with a bright outline. The lobes
+/// slide against device tilt like a reflection.
+class _KeyFillPainter extends CustomPainter {
+  const _KeyFillPainter({
+    required this.tilt,
+    required this.dark,
+    required this.radius,
   });
 
-  final BorderRadius borderRadius;
-  final Color color;
-  final double width;
+  final Offset tilt;
+  final bool dark;
+  final double radius;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final reach = math.max(borderRadius.topLeft.y, borderRadius.topRight.y);
-    final outline = (Offset.zero & size).deflate(width / 2);
+    final w = size.width;
+    final h = size.height;
     canvas
-      ..clipRect(Rect.fromLTWH(0, 0, size.width, reach + width))
-      ..drawRRect(
-        borderRadius.toRRect(outline),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = width
-          ..color = color,
+      ..save()
+      ..clipRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
       );
+    void lobe(Offset centre, Size extent, double alpha, Color color) =>
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: centre,
+            width: extent.width,
+            height: extent.height,
+          ),
+          Paint()
+            ..color = color.withValues(alpha: alpha)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, h * 0.22),
+        );
+    // Curvature shading: the lower half turns away from the light.
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0.4, 1],
+          colors: [
+            const Color(0x00000000),
+            Color.fromRGBO(0, 0, 0, dark ? 0.14 : 0.05),
+          ],
+        ).createShader(Offset.zero & size),
+    );
+    lobe(
+      Offset(w * (0.5 - 0.28 * tilt.dx), h * (0.08 - 0.22 * tilt.dy)),
+      Size(w * 0.78, h * 0.62),
+      dark ? 0.15 : 0.32,
+      const Color(0xFFFFFFFF),
+    );
+    lobe(
+      Offset(w * (0.5 + 0.28 * tilt.dx), h * (1.02 + 0.22 * tilt.dy)),
+      Size(w * 0.6, h * 0.42),
+      dark ? 0.07 : 0.14,
+      const Color(0xFFFFFFFF),
+    );
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_TopEdgePainter oldDelegate) =>
-      color != oldDelegate.color ||
-      width != oldDelegate.width ||
-      borderRadius != oldDelegate.borderRadius;
+  bool shouldRepaint(_KeyFillPainter old) =>
+      tilt != old.tilt || dark != old.dark || radius != old.radius;
 }
 
 class _DockLayout extends MultiChildLayoutDelegate {
@@ -318,8 +350,11 @@ class _DockLayout extends MultiChildLayoutDelegate {
     // An empty foreground (a hidden cart button) has no material at all.
     final present = dock.height > 0.5;
     final projecting = present ? math.min(overhang.value, dock.height) : 0.0;
-    final barHeight = present ? dock.height - projecting + bottomPadding : 0.0;
-    final reported = present ? barHeight - bottomInset : 0.0;
+    final gapBelow = bottomInset + FrostedDock._gap;
+    final reported = present
+        ? dock.height - projecting + FrostedDock.basePadding
+        : 0.0;
+    final barHeight = present ? reported - FrostedDock._gap : 0.0;
     if ((reported - geometry.reportedHeight).abs() > 0.5) {
       geometry.reportedHeight = reported;
       onHeightChanged(reported);
@@ -333,9 +368,17 @@ class _DockLayout extends MultiChildLayoutDelegate {
     );
     layoutChild(
       _DockSlot.backdrop,
-      BoxConstraints.tight(Size(present ? size.width : 0, barHeight)),
+      BoxConstraints.tight(
+        Size(
+          present ? math.max(0.0, size.width - 2 * FrostedDock._gap) : 0.0,
+          barHeight,
+        ),
+      ),
     );
-    positionChild(_DockSlot.backdrop, Offset(0, size.height - barHeight));
+    positionChild(
+      _DockSlot.backdrop,
+      Offset(FrostedDock._gap, size.height - gapBelow - barHeight),
+    );
     layoutChild(_DockSlot.content, BoxConstraints.tight(size));
     positionChild(_DockSlot.content, Offset.zero);
   }

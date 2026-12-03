@@ -13,7 +13,7 @@ import 'motion_widgets.dart';
 
 /// The sharp, accessible foreground of the single floating cart dock.
 ///
-/// `FrostedDock` supplies the full-bleed frosted bar this sits in. The control
+/// `FrostedDock` supplies the floating lens behind it. The control
 /// is always the scalloped brand stamp, [stampSize] across, rising
 /// [stampOverhang] above the bar. When the cart has items an orange glass pill
 /// grows out from behind the stamp to its right and carries the total, and a

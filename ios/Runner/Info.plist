@@ -66,6 +66,9 @@
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>Приложение использует данные глобальной системы позиционирования (GPS) для вычисления стоимости доставки и ближайших к вам магазинов.</string>
 
+    <key>NSMotionUsageDescription</key>
+    <string>Наклон телефона меняет блики на стеклянной панели. Данные движения обрабатываются только на устройстве.</string>
+
     <key>OneSignal_app_groups_key</key>
     <string>group.com.example.nalivDelivery.onesignal</string>
 

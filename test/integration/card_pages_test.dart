@@ -325,7 +325,7 @@ void main() {
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets(
-      'with many cards the pay bar stays full width and the list ends above it',
+      'with many cards the floating pay action fits and the list ends above it',
       (tester) async {
     final client = MockClient((request) async {
       if (request.method == 'GET' && request.url.path == '/api/user/cards') {
@@ -353,7 +353,9 @@ void main() {
 
       final pay = find.byKey(const ValueKey('pay-order-button'));
       final payRect = tester.getRect(pay);
-      expect(payRect.width, 375 - 32);
+      expect(payRect.left, greaterThan(tester.getTopLeft(firstCard).dx));
+      expect(payRect.right, lessThan(tester.getTopRight(firstCard).dx));
+      expect(payRect.width, greaterThan(300));
       expect(payRect.bottom, lessThanOrEqualTo(812 - 34));
 
       // At the end of the list nothing is left under the bar.

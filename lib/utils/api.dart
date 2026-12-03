@@ -1341,22 +1341,37 @@ class ApiService {
     return token != null && token.isNotEmpty;
   }
 
-  /// Создать новый заказ для авторизованного пользователя
-  /// [body] - тело запроса в формате JSON
-  /// Возвращает данные созданного заказа или null
-  /// Создать новый заказ для авторизованного пользователя (без оплаты)
-  /// [body] - тело запроса в формате JSON
-  /// Возвращает карту с результатом операции
+  /// Reject an invalid basket locally rather than sending a partial order
+  /// with a total calculated for different lines.
   static Future<Map<String, dynamic>> createUserOrder(
     Map<String, dynamic> body, {
     required String credentialToken,
-  }) =>
-      _postFinancial(
-        '/orders/create-order-no-payment',
-        body,
-        credentialToken,
-        acceptedStatus: 201,
-      );
+  }) async {
+    final items = body['items'];
+    if (items is! List || items.isEmpty || !items.every(_hasOrderQuantity)) {
+      return {
+        'success': false,
+        'requestSent': false,
+        'outcomeUnknown': false,
+        'error': 'Проверьте количество товаров в корзине перед оформлением.',
+      };
+    }
+    return _postFinancial(
+      '/orders/create-order-no-payment',
+      body,
+      credentialToken,
+      acceptedStatus: 201,
+    );
+  }
+
+  // Match the cart's cutoff for an empty physical quantity.
+  static const _orderQuantityEpsilon = 0.0000001;
+
+  static bool _hasOrderQuantity(Object? row) => switch (row) {
+        {'amount': final num amount} =>
+          amount.isFinite && amount > _orderQuantityEpsilon,
+        _ => false,
+      };
 
   static Future<Map<String, dynamic>> _postFinancial(
     String path,

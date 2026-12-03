@@ -49,6 +49,78 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
+  test('order creation refuses malformed baskets and empty quantities '
+      'without sending a request', () async {
+    final intercepted = _intercept({},
+        method: 'POST',
+        path: '$_apiPath/orders/create-order-no-payment',
+        status: 201);
+    addTearDown(intercepted.client.close);
+    for (final body in <Map<String, Object?>>[
+      {},
+      {'items': null},
+      {'items': 'not a list'},
+      {'items': []},
+      for (final invalidRow in <Object?>[
+        null,
+        'not a row',
+        {'item_id': 2},
+        for (final amount in [
+          0,
+          -1,
+          5e-8,
+          1e-7,
+          null,
+          '1',
+          double.nan,
+          double.infinity,
+          double.negativeInfinity,
+        ])
+          {'item_id': 2, 'amount': amount},
+      ])
+        {
+          'items': [
+            {'item_id': 1, 'amount': 0.25},
+            invalidRow,
+          ],
+        },
+    ]) {
+      final result = await _withClient(
+          intercepted.client,
+          () => ApiService.createUserOrder(body, credentialToken: 'fixture'));
+      expect(result['success'], isFalse, reason: '$body');
+      expect(result['requestSent'], isFalse, reason: '$body');
+      expect(result['outcomeUnknown'], isFalse, reason: '$body');
+    }
+    expect(intercepted.requests, isEmpty);
+  });
+
+  test('order creation sends a valid fractional physical amount unchanged',
+      () async {
+    final intercepted = _intercept({'success': true},
+        method: 'POST',
+        path: '$_apiPath/orders/create-order-no-payment',
+        status: 201);
+    addTearDown(intercepted.client.close);
+    final result = await _withClient(
+        intercepted.client,
+        () => ApiService.createUserOrder({
+              'items': [
+                {'item_id': 1, 'amount': 0.25},
+              ],
+            }, credentialToken: 'fixture'));
+
+    expect(result['success'], isTrue);
+    expect(result['requestSent'], isTrue);
+    final request = intercepted.requests.single;
+    expect(request.headers['authorization'], 'Bearer fixture');
+    expect(jsonDecode(request.body), {
+      'items': [
+        {'item_id': 1, 'amount': 0.25},
+      ],
+    });
+  });
+
   test('city payload failure is not a valid zero-city response', () async {
     for (final payload in [
       null,

@@ -41,12 +41,12 @@ Map<String, dynamic> _row(Item item, double quantity) => CartItem(
     ).toJson();
 
 Future<CartProvider> _restore(
-    Object? version, Item item, double quantity) async {
+    Object? version, Item item, List<double> quantities) async {
   SharedPreferences.setMockInitialValues({
     'cart_items': jsonEncode({
       if (version != null) 'version': version,
       'business_id': 1,
-      'items': [_row(item, quantity)],
+      'items': [for (final quantity in quantities) _row(item, quantity)],
     }),
   });
   final cart = CartProvider();
@@ -56,12 +56,14 @@ Future<CartProvider> _restore(
 }
 
 void main() {
-  for (final version in [2, null]) {
-    test(
-        'a ${version == null ? 'legacy' : 'version-$version'} cart of 3 paid '
-        'units of a 3+1 keeps the 4 items it showed, at the same price',
+  for (final (label, version, quantities) in [
+    ('legacy', null, <double>[3]),
+    ('version-2', 2, <double>[3]),
+    ('version-2 with a negative duplicate', 2, <double>[3, -1]),
+  ]) {
+    test('$label: 3 paid units of a 3+1 keep 4 physical units at the same price',
         () async {
-      final cart = await _restore(version, _item(), 3);
+      final cart = await _restore(version, _item(), quantities);
       final group = cart.activeDisplayGroups.single;
       expect(group.totalOrderQuantity, 4);
       expect(group.freeQuantity, 1);
@@ -78,12 +80,25 @@ void main() {
       addTearDown(again.dispose);
       await again.loadCart();
       expect(again.activeDisplayGroups.single.totalOrderQuantity, 4);
+      expect(again.toJsonForOrder().single['amount'], 4);
       expect(again.getTotalPrice(), 3000);
     });
   }
 
+  test('a version-2 cart with only invalid rows saves a clean empty cart',
+      () async {
+    final cart = await _restore(2, _item(), [-1]);
+    expect(cart.items, isEmpty);
+    expect(await cart.ensureSaved(), isTrue);
+
+    final stored = jsonDecode(
+        (await SharedPreferences.getInstance()).getString('cart_items')!);
+    expect(stored['version'], 3);
+    expect(stored['items'], isEmpty);
+  });
+
   test('a current cart of 3 units of a 3+1 stays 3, with no gift', () async {
-    final cart = await _restore(3, _item(), 3);
+    final cart = await _restore(3, _item(), [3]);
     final group = cart.activeDisplayGroups.single;
     expect(group.totalOrderQuantity, 3);
     expect(group.freeQuantity, 0);
@@ -92,10 +107,10 @@ void main() {
 
   test('old carts without an earned gift or promotion are left as they were',
       () async {
-    final short = await _restore(2, _item(), 2);
+    final short = await _restore(2, _item(), [2]);
     expect(short.activeDisplayGroups.single.totalOrderQuantity, 2);
     expect(short.getTotalPrice(), 2000);
-    final plain = await _restore(2, _item(promotions: const []), 3);
+    final plain = await _restore(2, _item(promotions: const []), [3]);
     expect(plain.activeDisplayGroups.single.totalOrderQuantity, 3);
     expect(plain.getTotalPrice(), 3000);
   });

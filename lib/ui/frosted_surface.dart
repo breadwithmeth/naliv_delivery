@@ -41,24 +41,20 @@ abstract final class Frost {
           ? Colors.white.withValues(alpha: 0.08)
           : Colors.black.withValues(alpha: 0.06);
 
-  /// The native refracting dock has a shallower, achromatic rim than controls.
+  /// Stationary control glass; the floating dock has its own optical profile.
   static LiquidGlassSettings glass(
     BuildContext context, {
     Color? tint,
-    double blur = sigma,
-    bool refractingDock = false,
   }) =>
       LiquidGlassSettings(
-        blur: blur,
+        blur: sigma,
         glassColor: tint ?? Frost.tint(context),
         bodyMode: GlassBodyMode.clear,
         saturation: 1.0,
-        refractiveIndex: refractingDock ? 1.32 : refraction,
-        thickness: refractingDock ? 22 : depth,
-        lightIntensity: refractingDock ? 0.35 : 0.7,
-        chromaticAberration: refractingDock ? 0 : dispersion,
-        rimShade: refractingDock ? 0.50 : 0,
-        rimLight: refractingDock ? 0.65 : 0,
+        refractiveIndex: refraction,
+        thickness: depth,
+        lightIntensity: 0.7,
+        chromaticAberration: dispersion,
         shadow: const [],
         shadowElevation: 0,
       );

@@ -62,7 +62,10 @@ void _expectDockGeometry(
   final stamp = tester.getRect(find.byKey(_stamp));
   final glass = tester.getRect(find.byType(AdaptiveGlass));
   expect(glass.top - stamp.top, closeTo(27, .01));
-  expect(glass.bottom, closeTo(height, .01));
+  expect(glass.left, greaterThan(0));
+  expect(glass.right, lessThan(tester.getRect(find.byType(FrostedDock)).right));
+  expect(glass.bottom, lessThan(height - bottomInset));
+  expect(glass.bottom, greaterThan(stamp.bottom));
   expect(
     AppCartButton.clearanceFor(tester.element(find.byType(AppCartButton))),
     closeTo(height - bottomInset - stamp.top + 12, .01),
@@ -276,7 +279,7 @@ void main() {
     final previousCenter = tester.getCenter(find.byKey(_stamp));
     await _pump(tester, items: 0, visible: false, onTap: () => taps++);
     expect(find.byKey(_stamp), findsNothing);
-    expect(tester.getSize(find.byType(AdaptiveGlass)), Size.zero);
+    expect(find.byType(AdaptiveGlass), findsNothing);
     await tester.tapAt(previousCenter);
     expect(taps, 0);
   });

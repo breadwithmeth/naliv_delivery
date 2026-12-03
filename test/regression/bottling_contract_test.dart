@@ -413,6 +413,31 @@ void main() {
     expect(cart.toJsonForOrder().map((row) => row['amount']), [3.0, 1.0]);
   });
 
+  test('a zero-quantity legacy holder retains its recorded gift bottles',
+      () async {
+    final item = syntheticThreePlusOneSurfaceItem();
+    final selection = SmartCartSelection(item);
+    final paid =
+        selection.bottleVariants.singleWhere((b) => b.relationId == 93103);
+    final gift =
+        selection.bottleVariants.singleWhere((b) => b.relationId == 93101);
+    final cart = await _load({
+      'business_id': 1,
+      'items': [
+        _row(item, selection, paid, 6),
+        _row(item, selection, gift, 0, legacyGifts: {93101: 3}),
+      ],
+    });
+    addTearDown(cart.dispose);
+
+    final group = cart.activeDisplayGroups.single;
+    expect(group.bottleCounts, {93103: 6, 93101: 3});
+    expect(group.freeQuantity, 3);
+    expect(group.totalPrice, 10020);
+    expect(cart.toJsonForOrder().map((row) => row['amount']), [9.0, 3.0]);
+    expect(await cart.ensureSaved(), isTrue);
+  });
+
   test(
       'a legacy cart without retained gifts keeps the gift its paid litres earned',
       () async {

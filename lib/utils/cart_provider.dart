@@ -14,6 +14,8 @@ enum CartSaveStatus { saved, pending, failed, restoreFailed }
 /// Провайдер управления корзиной
 class CartProvider extends ChangeNotifier {
   static const double _quantityEpsilon = 0.0000001;
+  static bool _hasQuantity(CartItem row) =>
+      row.quantity.isFinite && row.quantity > _quantityEpsilon;
   static const _storageKey = 'cart_items';
 
   /// 3 stores what the customer added for every row, gift included; the gift
@@ -172,8 +174,7 @@ class CartProvider extends ChangeNotifier {
     if (!_canMutate) return false;
     final normalizedItem = _normalizeItem(newItem);
     final snapshot = normalizedItem.snapshotItem;
-    if (!normalizedItem.quantity.isFinite ||
-        normalizedItem.quantity < 0 ||
+    if (!_hasQuantity(normalizedItem) ||
         !normalizedItem.stepQuantity.isFinite ||
         normalizedItem.stepQuantity <= 0 ||
         (snapshot == null &&
@@ -225,8 +226,7 @@ class CartProvider extends ChangeNotifier {
     final evaluated = group.evaluate();
     final selection = group.selection;
     if (rows.any((row) =>
-        !row.quantity.isFinite ||
-        row.quantity <= 0 ||
+        !_hasQuantity(row) ||
         !row.stepQuantity.isFinite ||
         row.stepQuantity <= 0 ||
         (row.quantity / row.stepQuantity -
@@ -261,8 +261,7 @@ class CartProvider extends ChangeNotifier {
     if (rows.isEmpty) return false;
     final normalized = rows.map(_normalizeItem).toList(growable: false);
     for (final row in normalized) {
-      if (!row.quantity.isFinite ||
-          row.quantity <= 0 ||
+      if (!_hasQuantity(row) ||
           !row.stepQuantity.isFinite ||
           row.stepQuantity <= 0 ||
           (row.quantity / row.stepQuantity -
@@ -380,10 +379,11 @@ class CartProvider extends ChangeNotifier {
     _persistAndNotify();
   }
 
-  /// Обновить количество товара, удалит при <=0
+  /// Обновить количество выбранного варианта; при нуле удалить его из корзины.
   void updateQuantity(int itemId, double newQuantity,
       [List<Map<String, dynamic>>? variants]) {
     if (!_canMutate) return;
+    if (newQuantity.abs() <= _quantityEpsilon) newQuantity = 0;
     final existing = getItem(itemId, variants);
     if (existing == null || !newQuantity.isFinite || newQuantity < 0) return;
     final ratio = newQuantity / existing.stepQuantity;
@@ -417,6 +417,7 @@ class CartProvider extends ChangeNotifier {
     final item = getItem(itemId, variants);
     if (item == null) return false;
     item.updateQuantity(newQuantity);
+    if (!_hasQuantity(item)) _items.remove(item);
     return true;
   }
 
@@ -498,6 +499,7 @@ class CartProvider extends ChangeNotifier {
       if (_revision != revision || _disposed) return;
       var rows = <CartItem>[];
       var migratedLegacy = false;
+      var droppedEmptyRows = false;
       int? storedBusinessId;
       if (jsonString != null) {
         final decoded = jsonDecode(jsonString);
@@ -508,7 +510,13 @@ class CartProvider extends ChangeNotifier {
         final legacyGifts = Map<CartItem, Map<int, int>>.identity();
         for (final raw in rawRows) {
           final map = Map<String, dynamic>.from(raw as Map);
-          final row = _normalizeItem(CartItem.fromJson(map));
+          final restored = CartItem.fromJson(map);
+          // Invalid amounts must not affect gifts; zero rows may still carry them.
+          if (!restored.quantity.isFinite || restored.quantity < 0) {
+            droppedEmptyRows = true;
+            continue;
+          }
+          final row = _normalizeItem(restored);
           rows.add(row);
           final gifts = map['giftBottleCounts'];
           if (gifts is Map) {
@@ -533,6 +541,11 @@ class CartProvider extends ChangeNotifier {
                   .any((entry) => !identical(entry.$2, rows[entry.$1]));
           rows = migrated;
         }
+        // Old gift-only bottle rows can acquire physical litres in migration.
+        // Only then discard empty rows, before merging or inferring the store.
+        final beforeCleanup = rows.length;
+        rows.removeWhere((row) => !_hasQuantity(row));
+        droppedEmptyRows = droppedEmptyRows || rows.length != beforeCleanup;
         if (decoded is Map) {
           storedBusinessId = _storeId(decoded['business_id']);
         } else if (rows.isNotEmpty) {
@@ -562,7 +575,7 @@ class CartProvider extends ChangeNotifier {
       _loaded = true;
       _restoreFailed = false;
       _setSaveStatus(CartSaveStatus.saved);
-      if ((droppedKitchen || migratedLegacy) && !_disposed) {
+      if ((droppedKitchen || migratedLegacy || droppedEmptyRows) && !_disposed) {
         _persistAndNotify();
       } else if (changed && !_disposed) {
         notifyListeners();
@@ -948,6 +961,8 @@ class CartProvider extends ChangeNotifier {
         : selection.displayKeyForVariants(previousBaseVariants);
     final opened = displayGroups
         .firstWhereOrNull((group) => group.key == (previousKey ?? key));
+    // Subtracting the last fractional step can leave a residue on either side of zero.
+    if (targetQuantity.abs() <= _quantityEpsilon) targetQuantity = 0;
     final reduction = opened != null &&
         targetQuantity >= 0 &&
         targetQuantity <= opened.totalQuantity + 0.0000001;
@@ -1110,7 +1125,8 @@ class CartProvider extends ChangeNotifier {
   bool _commitSelectionRows(
       List<CartItem> rows, String key, String? previousKey) {
     // Validate the complete replacement before touching the opened configuration.
-    if (rows.any((row) => !_requiredVariantsSelected(row.selectedVariants))) {
+    if (rows.any((row) =>
+        !_hasQuantity(row) || !_requiredVariantsSelected(row.selectedVariants))) {
       return false;
     }
     if (rows.isNotEmpty &&
@@ -1140,7 +1156,9 @@ class CartProvider extends ChangeNotifier {
   /// Puts back the exact rows (bottle mix included) of a group the customer
   /// removed in the cart and then undid, at its former [order].
   bool restoreDisplayGroupRows(List<CartItem> rows, {int? order}) {
-    if (!_canMutate || rows.isEmpty) return false;
+    if (!_canMutate || rows.isEmpty || rows.any((row) => !_hasQuantity(row))) {
+      return false;
+    }
     final key = CartDisplayGroup.displayKeyForCartItem(rows.first);
     _items.removeWhere(
         (item) => CartDisplayGroup.displayKeyForCartItem(item) == key);

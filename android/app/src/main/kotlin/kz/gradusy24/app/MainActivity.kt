@@ -1,7 +1,16 @@
 package kz.gradusy24.app
 
+import android.app.Activity
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -10,10 +19,15 @@ import androidx.annotation.NonNull
 import androidx.core.view.WindowCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import kotlin.math.abs
 
 class MainActivity : FlutterActivity() {
   private var launchChannel: MethodChannel? = null
+  private var motionChannel: EventChannel? = null
+  private var motionStream: GlassMotionStream? = null
+  private var activityResumed = false
   private var windowWaiter: MethodChannel.Result? = null
   private var flutterUiDisplayed = false
   private var entranceReady = false
@@ -49,6 +63,18 @@ class MainActivity : FlutterActivity() {
     }
   }
 
+  override fun onResume() {
+    super.onResume()
+    activityResumed = true
+    motionStream?.setForeground(true)
+  }
+
+  override fun onPause() {
+    activityResumed = false
+    motionStream?.setForeground(false)
+    super.onPause()
+  }
+
   override fun onPostResume() {
     super.onPostResume()
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
@@ -74,6 +100,11 @@ class MainActivity : FlutterActivity() {
         }
       }
     }
+    val stream = GlassMotionStream(this, activityResumed)
+    motionStream = stream
+    motionChannel = EventChannel(
+      flutterEngine.dartExecutor.binaryMessenger, "kz.gradusy24.app/glass_motion"
+    ).also { it.setStreamHandler(stream) }
   }
 
   override fun onFlutterUiDisplayed() {
@@ -150,6 +181,10 @@ class MainActivity : FlutterActivity() {
   }
 
   override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+    motionChannel?.setStreamHandler(null)
+    motionChannel = null
+    motionStream?.dispose()
+    motionStream = null
     launchChannel?.setMethodCallHandler(null)
     launchChannel = null
     window.peekDecorView()?.let { decor ->
@@ -166,5 +201,128 @@ class MainActivity : FlutterActivity() {
       splashScreen.clearOnExitAnimationListener()
     }
     super.onDestroy()
+  }
+}
+
+/**
+ * Streams `[monotonicSeconds, ax, ay, az, gx, gy, gz]` (g and rad/s, current
+ * screen axes) at most ~30 Hz while a Dart listener exists and the
+ * activity is resumed. Sensors are read in place: no permissions, no threads;
+ * callbacks arrive on the main looper, which is also what EventSink requires.
+ */
+internal class GlassMotionStream(
+  private val activity: Activity,
+  private var foreground: Boolean,
+) : EventChannel.StreamHandler, SensorEventListener {
+  private val sensors = activity.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+  private val accelerometer = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+  private val gyroscope = sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+  private val handler = Handler(Looper.getMainLooper())
+  private val values = DoubleArray(7)
+  private var sink: EventChannel.EventSink? = null
+  private var running = false
+  private var lastEmitNanos = 0L
+  private var gyroNanos = 0L
+  private var gyroX = 0.0
+  private var gyroY = 0.0
+  private var gyroZ = 0.0
+
+  override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+    sink = events
+    update()
+  }
+
+  override fun onCancel(arguments: Any?) {
+    sink = null
+    update()
+  }
+
+  fun setForeground(value: Boolean) {
+    foreground = value
+    update()
+  }
+
+  fun dispose() {
+    sink = null
+    update()
+  }
+
+  private fun update() {
+    val shouldRun = sink != null && foreground && accelerometer != null
+    if (shouldRun == running) return
+    running = shouldRun
+    if (shouldRun) {
+      lastEmitNanos = 0L
+      gyroNanos = 0L
+      sensors.registerListener(this, accelerometer, SAMPLING_PERIOD_US, handler)
+      gyroscope?.let { sensors.registerListener(this, it, SAMPLING_PERIOD_US, handler) }
+    } else {
+      sensors.unregisterListener(this)
+    }
+  }
+
+  override fun onSensorChanged(event: SensorEvent) {
+    if (!running) return
+    val out = sink ?: return
+    val v = event.values
+    when (event.sensor.type) {
+      Sensor.TYPE_GYROSCOPE -> {
+        gyroX = v[0].toDouble()
+        gyroY = v[1].toDouble()
+        gyroZ = v[2].toDouble()
+        gyroNanos = event.timestamp
+      }
+      Sensor.TYPE_ACCELEROMETER -> {
+        val now = event.timestamp
+        if (lastEmitNanos != 0L && now - lastEmitNanos < MIN_INTERVAL_NANOS) return
+        val rotation = activity.window.decorView.display?.rotation ?: return
+        lastEmitNanos = now
+        val gyroFresh = gyroNanos != 0L && abs(now - gyroNanos) <= GYRO_STALE_NANOS
+        val g = SensorManager.GRAVITY_EARTH.toDouble()
+        values[0] = now / 1e9
+        writeScreenVector(1, rotation, v[0] / g, v[1] / g, v[2] / g)
+        if (gyroFresh) {
+          writeScreenVector(4, rotation, gyroX, gyroY, gyroZ)
+        } else {
+          values[4] = 0.0
+          values[5] = 0.0
+          values[6] = 0.0
+        }
+        out.success(values)
+      }
+    }
+  }
+
+  // Sensors keep the natural device axes, even for a portrait-only activity
+  // on a landscape-native tablet. Apply the display rotation to both vectors:
+  // ROTATION_90 means the device turned CCW, so screen right is device -Y.
+  private fun writeScreenVector(index: Int, rotation: Int, x: Double, y: Double, z: Double) {
+    when (rotation) {
+      Surface.ROTATION_90 -> {
+        values[index] = -y
+        values[index + 1] = x
+      }
+      Surface.ROTATION_180 -> {
+        values[index] = -x
+        values[index + 1] = -y
+      }
+      Surface.ROTATION_270 -> {
+        values[index] = y
+        values[index + 1] = -x
+      }
+      else -> {
+        values[index] = x
+        values[index + 1] = y
+      }
+    }
+    values[index + 2] = z
+  }
+
+  override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+
+  private companion object {
+    const val SAMPLING_PERIOD_US = 33_000
+    const val MIN_INTERVAL_NANOS = 30_000_000L
+    const val GYRO_STALE_NANOS = 250_000_000L
   }
 }

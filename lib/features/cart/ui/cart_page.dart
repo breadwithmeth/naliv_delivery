@@ -1021,7 +1021,7 @@ class _TotalsBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     return Padding(
-      // The dock supplies the 16px sides and the safe-area inset below.
+      // The dock supplies the horizontal gutter and safe-area clearance.
       padding: const EdgeInsets.fromLTRB(0, AppSpacing.xxxl, 0, AppSpacing.xl),
       child: LayoutBuilder(builder: (context, constraints) {
         final totalLabel =
