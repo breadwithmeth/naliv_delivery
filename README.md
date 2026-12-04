@@ -4,7 +4,7 @@ Flutter delivery app. Production entry: `lib/main.dart` → `AppEntryGate` → `
 
 ## Setup
 
-Use Flutter **3.44+ / Dart 3.12+**; this checkout was exercised with Flutter 3.44.8 / Dart 3.12.2. Check the platform toolchain with `flutter doctor -v`. Windows development and native end-to-end tests require Visual Studio's desktop C++ workload.
+Use Flutter **3.50+ / Dart 3.14+** for Android built-in Kotlin support and the Windows VM-profiler crash fix. The local SDK is pinned to Flutter 3.50.1. Check the platform toolchain with `flutter doctor -v`. Windows development and native end-to-end tests require Visual Studio's desktop C++ workload.
 
 ```sh
 flutter pub get
@@ -12,7 +12,9 @@ flutter pub get
 
 Keep signing keys, Figma credentials and account tokens local. Android signing configuration has an example at `android/key.properties.example`. Do not commit credentials.
 
-Android release versions come from `pubspec.yaml`, not a second Gradle constant. The build uses Gradle 9.1.0, AGP 9.0.1, Kotlin 2.3.20 and Java/Kotlin target 17. AGP applies optimized resource shrinking to the Flutter release build; legacy Kotlin and Android DSL flags keep existing plugins compatible.
+Android release versions come from `pubspec.yaml`, not a second Gradle constant. The build uses Gradle 9.5.0, AGP 9.3.3 with built-in Kotlin, and Java/Kotlin target 17. AGP applies optimized resource shrinking to the Flutter release build. Keep `android.newDsl=false` until Flutter supports the new Android DSL; this is separate from built-in Kotlin.
+
+Sentry's Apple SDK resolves through Swift Package Manager. Keep Flutter's SwiftPM support enabled and open `ios/Runner.xcworkspace` so Xcode can resolve the packages for the existing Runner scheme. Keep CocoaPods available for other plugins that need it. The macOS development target is 12.0.
 
 ```sh
 flutter build apk --release
@@ -197,7 +199,7 @@ shader, page snapshot, warm-up or loading state, and no native/platform-view pat
 Decorative headers/chips are ordinary
 `AppSurface`/`AppSectionAction` controls, not imitation glass.
 
-`AppCartButton` is always the 78 px scalloped brand stamp rising 27 px above the bar. With
+`AppCartButton` is always the 78 px scalloped brand stamp rising 8 px above the bar. With
 items, an orange glass pill (`Frost.accent`) grows out from behind the stamp's right side
 and hugs the total (SemiBold 20; it scales down only when the dock is too narrow), a 32 px
 `brandRed` badge with the count sits on the stamp's top-left shoulder, and stamp plus pill

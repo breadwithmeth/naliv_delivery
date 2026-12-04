@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
 import 'package:naliv_delivery/features/catalog/ui/supercategory_page.dart';
 import 'package:naliv_delivery/features/checkout/ui/payment_success_page.dart';
@@ -74,12 +73,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(375, 812));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    await http.runWithClient(() async {
-      // The native runner registers engine callbacks before the fixture zone.
-      // Re-register the existing handlers here so every frame uses this client.
-      final dispatcher = tester.binding.platformDispatcher;
-      dispatcher.onBeginFrame = dispatcher.onBeginFrame;
-      dispatcher.onDrawFrame = dispatcher.onDrawFrame;
+    try {
       await tester.pumpWidget(const DesignSurfaceApp(
         surface: 'active_route',
         brightness: Brightness.light,
@@ -153,11 +147,12 @@ void main() {
       expect(
           Navigator.of(tester.element(find.byType(OrderDetailPage))).canPop(),
           isTrue);
-      expect(SurfaceFixtureClient.unexpectedRequests, isEmpty);
-      expect(network.attempts, 0,
-          reason: 'No native HTTP client may bypass the strict fixture');
+    } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
-    }, () => SurfaceFixtureClient());
+    }
+    expect(SurfaceFixtureClient.unexpectedRequests, isEmpty);
+    expect(network.attempts, 0,
+        reason: 'No native HTTP client may bypass the strict fixture');
   });
 }

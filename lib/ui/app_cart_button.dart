@@ -39,7 +39,7 @@ class AppCartButton extends StatefulWidget {
   static const double stampSize = 78;
 
   /// How far the stamp rises above the bar's top edge.
-  static const double stampOverhang = 27;
+  static const double stampOverhang = AppSpacing.md;
 
   /// Height of the total's pill at the design's text size; it grows with the
   /// user's text scale.

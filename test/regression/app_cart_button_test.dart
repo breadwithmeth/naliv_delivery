@@ -61,7 +61,8 @@ void _expectDockGeometry(
 }) {
   final stamp = tester.getRect(find.byKey(_stamp));
   final glass = tester.getRect(find.byType(AdaptiveGlass));
-  expect(glass.top - stamp.top, closeTo(27, .01));
+  expect(glass.height, greaterThanOrEqualTo(stamp.height - .01));
+  expect(glass.top, greaterThan(stamp.top));
   expect(glass.left, greaterThan(0));
   expect(glass.right, lessThan(tester.getRect(find.byType(FrostedDock)).right));
   expect(glass.bottom, lessThan(height - bottomInset));
@@ -170,7 +171,7 @@ void main() {
     }
   });
 
-  testWidgets('cart and skirt keep their overhang just above the safe area',
+  testWidgets('cart glass is tall without moving the stamp or safe-area gap',
       (tester) async {
     for (final bottomInset in [0.0, 34.0]) {
       await _pump(tester, items: 0, bottomInset: bottomInset);
@@ -260,7 +261,8 @@ void main() {
     await tester.tap(find.byKey(_stamp));
     expect(taps, 2);
     final stamp = tester.getRect(find.byKey(_stamp));
-    await tester.tapAt(stamp.topCenter + const Offset(0, 8));
+    final glass = tester.getRect(find.byType(AdaptiveGlass));
+    await tester.tapAt(Offset(stamp.center.dx, (stamp.top + glass.top) / 2));
     expect(taps, 3, reason: 'the part above the glass is still tappable');
     await tester.tapAt(stamp.bottomCenter + const Offset(0, 3));
     expect(taps, 3, reason: 'the new bottom spacing is not a tap target');

@@ -54,6 +54,11 @@ The exact `/app-update.json` location therefore needs its own
 custom 404 page while `/version.json` still returned the current build. A custom
 `error_page` internal redirect can also change which location's headers apply.
 
+**Auto-deploy is disabled.** Commits pushed to `main` do not automatically update
+`app.gradusy24.kz`; publication requires a separate manual deployment in Coolify.
+Until that deployment runs, the previously published build is expected to remain
+live. A successful push is not a pending automatic deployment.
+
 Before the exact-location fix, `index.html` lacked the repository's configured
 cache headers and a client-route probe returned 404 rather than SPA/200. These
 are active-host policies, not Flutter build/version issues. Copying the

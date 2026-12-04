@@ -25,6 +25,7 @@ import kotlin.math.abs
 
 class MainActivity : FlutterActivity() {
   private var launchChannel: MethodChannel? = null
+  private var errorReportingChannel: MethodChannel? = null
   private var motionChannel: EventChannel? = null
   private var motionStream: GlassMotionStream? = null
   private var activityResumed = false
@@ -85,6 +86,9 @@ class MainActivity : FlutterActivity() {
 
   override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
+    errorReportingChannel = AndroidErrorReporting.attach(
+      applicationContext, flutterEngine.dartExecutor.binaryMessenger
+    )
     launchChannel = MethodChannel(
       flutterEngine.dartExecutor.binaryMessenger, "kz.gradusy24.app/launch"
     ).also { channel ->
@@ -187,6 +191,8 @@ class MainActivity : FlutterActivity() {
     motionStream = null
     launchChannel?.setMethodCallHandler(null)
     launchChannel = null
+    errorReportingChannel?.setMethodCallHandler(null)
+    errorReportingChannel = null
     window.peekDecorView()?.let { decor ->
       decor.removeCallbacks(entranceFallback)
       stopWaitingForDraw(decor)

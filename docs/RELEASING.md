@@ -75,6 +75,12 @@ locally for 24 hours.
 
 ## 4. Verify the host after every deployment
 
+Production deployment is **manual**: pushing commits to `main` does not trigger
+a deployment of `app.gradusy24.kz`. A separate deployment must be started in
+Coolify. Do not wait for an automatic rollout or treat the unchanged public site
+after a push as a deployment failure. Report Git push and manual deployment
+separately.
+
 First identify the active Coolify build strategy and configuration source using
 [the hosting guide](coolify_static_site.md#active-coolify-nginx-configuration).
 A Static-pack configuration change requires **Save + redeploy/image rebuild**;

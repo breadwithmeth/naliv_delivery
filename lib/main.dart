@@ -11,6 +11,7 @@ import 'package:naliv_delivery/ui/app_haptics.dart';
 import 'package:naliv_delivery/utils/browser_history.dart';
 import 'package:naliv_delivery/utils/browser_route_history_observer.dart';
 import 'package:naliv_delivery/utils/liked_items_provider.dart';
+import 'package:naliv_delivery/services/error_reporting.dart';
 import 'package:naliv_delivery/services/notification_service.dart';
 import 'package:naliv_delivery/services/onesignal_push_provider.dart';
 import 'package:naliv_delivery/services/telemetry_consent_service.dart';
@@ -77,24 +78,14 @@ Future<void> main() async {
 
       await TelemetryConsentService.initialize(
         startReporting: () => SentryFlutter.init((options) {
-          options.dsn =
-              'https://d19c02e97e5b55f26c69d3cbd7ad8394@o4510957798883328.ingest.us.sentry.io/4511133765271552';
-          options.environment = kReleaseMode ? 'production' : 'development';
-          options.release =
-              '${packageInfo.packageName}@${packageInfo.version}+${packageInfo.buildNumber}';
-          options.tracesSampleRate = 0;
-          options.enableAutoSessionTracking = false;
-          options.sendDefaultPii = false;
-          options.sendClientReports = false;
-          options.beforeSend = (event, hint) =>
-              TelemetryConsentService.cachedConsent ? event : null;
-          options.beforeSendTransaction = (event, hint) => null;
-          if (kIsWeb) {
-            // SDK 9's JS bridge omits the consent hook and client-report option.
-            // Keep Flutter error integrations, but use Dart's gated transport.
-            options.autoInitializeNativeSdk = false;
-            options.transport = SentryOptions().transport;
-          }
+          configureErrorReporting(
+            options,
+            dsn:
+                'https://d19c02e97e5b55f26c69d3cbd7ad8394@o4510957798883328.ingest.us.sentry.io/4511133765271552',
+            environment: kReleaseMode ? 'production' : 'development',
+            release:
+                '${packageInfo.packageName}@${packageInfo.version}+${packageInfo.buildNumber}',
+          );
         }),
       );
       runApp(
