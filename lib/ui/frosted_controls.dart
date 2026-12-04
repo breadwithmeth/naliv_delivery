@@ -6,15 +6,12 @@ import '../design/tokens.dart';
 import '../design/typography.dart';
 import 'frosted_surface.dart';
 
-/// A text field drawn as glass: the shared [FrostedSurface] material with the
+/// A text field drawn on the shared [FrostedSurface] material with the
 /// design's field metrics (`45` high, radius 10, 14 px inset, Light 16 text).
 ///
 /// Focus is shown by an accent ring that fades in over the hairline edge, so
 /// the field never changes size. [fieldKey] is attached to the inner
 /// [TextField], which is what tests and assistive tools address.
-///
-/// Inside a [FrostedScope] (a frosted header, a frosted sheet) the surface
-/// paints only its tint, so stacking several fields costs no extra blur.
 class FrostedTextField extends StatefulWidget {
   const FrostedTextField({
     required this.controller,
@@ -177,8 +174,8 @@ class _FrostedTextFieldState extends State<FrostedTextField> {
   }
 }
 
-/// A primary action drawn as orange glass: [FrostedSurface] tinted with
-/// [Frost.accent] carrying a transparent [FilledButton].
+/// A primary action on the orange control material: [FrostedSurface] tinted
+/// with [Frost.accent] carrying a transparent [FilledButton].
 ///
 /// [buttonKey] lands on the [FilledButton], so `onPressed` stays inspectable.
 /// The tint fades between enabled and disabled instead of jumping.

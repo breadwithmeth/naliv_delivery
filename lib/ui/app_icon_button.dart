@@ -64,6 +64,7 @@ class AppIconButton extends StatelessWidget {
             borderRadius: discRadius,
             tint: fill,
             edge: false,
+            rim: true,
             child: const SizedBox.expand(),
           );
     final ink = color ?? palette.textPrimary;

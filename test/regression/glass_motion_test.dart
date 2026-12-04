@@ -106,7 +106,7 @@ void main() {
       final rig = _Rig()..run(0.5, _held);
       var n = 0;
       rig.run(40, (t) => _g(t, 0.2 + ((n++).isEven ? 0.001 : -0.001), _rest));
-      expect(rig.model.offset.dx, inExclusiveRange(0.5, 0.55));
+      expect(rig.model.offset.dx, inExclusiveRange(0.4, 0.45));
       expect(rig.model.settled, isTrue);
       rig.run(2, _held);
       expect(rig.model.offset, Offset.zero);
@@ -148,6 +148,24 @@ void main() {
       final frames = rig.run(2, (t) => _g(t, 0, _rest, gx: 0.02, gy: -0.03));
       expect(frames.every((o) => o == Offset.zero), isTrue);
       expect(rig.model.settled, isTrue);
+    });
+
+    test('hand tremor under about 3 degrees leaves the glass still', () {
+      final rig = _Rig()..run(0.5, _held);
+      var k = 0;
+      final frames = rig.run(5, (t) {
+        final side = (k++).isEven ? 1.0 : -1.0;
+        // ~2.3 degrees of sway and ~14 degrees/s of wrist jitter.
+        return _g(t, 0.04 * side, _rest + 0.03 * side, gx: 0.25 * side, gy: -0.25 * side);
+      });
+      expect(frames.every((o) => o == Offset.zero), isTrue);
+      expect(rig.model.settled, isTrue);
+    });
+
+    test('a deliberate tilt past the deadband still moves the glass', () {
+      final rig = _Rig()..run(0.5, _held);
+      rig.run(1, (t) => _g(t, 0.1, _rest)); // ~6 degrees
+      expect(rig.model.offset.dx, greaterThan(0.1));
     });
 
     test('accelerometer jitter is rejected without waking the model', () {
@@ -405,7 +423,9 @@ void main() {
       expect(seen.dx, greaterThan(0.3));
       expect(seen.dy.abs(), lessThan(0.01));
 
-      await tester.pumpAndSettle();
+      // Motion advances on a 30 Hz timer, not on frame callbacks, so
+      // pumpAndSettle could stop between two updates; give it time instead.
+      await tester.pump(const Duration(seconds: 4));
       final resting = seen;
       expect(tester.binding.hasScheduledFrame, isFalse);
       final before = builds;
@@ -425,7 +445,7 @@ void main() {
       }
       expect(peak, greaterThan(0.05));
       await feed(tester, 0.2, 0, _rest);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 4));
       expect(seen, Offset.zero);
       expect(tester.binding.hasScheduledFrame, isFalse);
     });
@@ -525,6 +545,52 @@ void main() {
       send(0.3, _rest);
       await tester.pump(const Duration(seconds: 1));
       expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    testWidgets('moves the glass at most 30 times a second', (tester) async {
+      await tester.pumpWidget(app(probe()));
+      await feed(tester, 0.5, 0, _rest);
+      final before = builds;
+      // 120 Hz frames while a strong tilt keeps the spring moving for 1 s.
+      for (var i = 0; i < 30; i++) {
+        send(0.3, _rest);
+        for (var f = 0; f < 4; f++) {
+          await tester.pump(const Duration(microseconds: 8333));
+        }
+      }
+      expect(seen.dx, greaterThan(0.3));
+      expect(builds - before, inInclusiveRange(20, 32));
+    });
+
+    testWidgets('holds still while hold is on, then catches up', (
+      tester,
+    ) async {
+      final hold = ValueNotifier(false);
+      addTearDown(hold.dispose);
+      await tester.pumpWidget(
+        app(
+          GlassMotionBuilder(
+            hold: hold,
+            builder: (context, offset) {
+              builds++;
+              seen = offset;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      await feed(tester, 0.5, 0, _rest);
+      hold.value = true;
+      await tester.pump();
+      final before = builds;
+      await feed(tester, 1, 0.2, _rest);
+      expect(seen, Offset.zero);
+      expect(builds, before);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      hold.value = false;
+      await feed(tester, 1, 0.2, _rest);
+      expect(seen.dx, greaterThan(0.3));
     });
   });
 }

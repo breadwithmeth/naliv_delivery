@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -76,10 +75,11 @@ class GlassMotionModel {
   static const double _minG = 0.7;
   static const double _maxG = 1.3;
 
-  // Coarse noise rejection: ignore tilt changes below ~0.7 degrees and
-  // rotation below ~2.3 degrees per second.
-  static const double _tiltDeadband = 0.012;
-  static const double _gyroDeadband = 0.04;
+  // Hand-tremor rejection: ignore tilt below ~3 degrees and rotation below
+  // ~20 degrees per second, so a phone held in a hand does not keep the glass
+  // (and the frames behind it) busy.
+  static const double _tiltDeadband = 0.052;
+  static const double _gyroDeadband = 0.35;
   static const double _gyroMax = 10;
 
   static const double _accelTau = 0.10;
@@ -266,32 +266,55 @@ final _motionEvents = const EventChannel(
 /// delivered only to [builder], so wrap just the moving material in it. The
 /// offset stays neutral, with no sensor subscription and no frames, when
 /// the platform is not a phone, the app is not resumed, the route's tickers
-/// are muted, or reduced motion / high contrast is on. Between movements the
-/// widget schedules no frames at all.
+/// are muted, or reduced motion / high contrast is on. While moving it updates
+/// at most [updatesPerSecond] times a second; between movements, or while
+/// [hold] is true, the widget schedules no frames at all.
 class GlassMotionBuilder extends StatefulWidget {
-  const GlassMotionBuilder({required this.builder, super.key});
+  const GlassMotionBuilder({required this.builder, this.hold, super.key});
+
+  /// Upper bound for offset updates (and so frames caused by motion).
+  static const int updatesPerSecond = 30;
 
   final Widget Function(BuildContext context, Offset offset) builder;
+
+  /// While true the offset stays where it is; it catches up afterwards.
+  final ValueListenable<bool>? hold;
 
   @override
   State<GlassMotionBuilder> createState() => _GlassMotionBuilderState();
 }
 
 class _GlassMotionBuilderState extends State<GlassMotionBuilder>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with WidgetsBindingObserver {
+  static const _period = Duration(
+    microseconds:
+        Duration.microsecondsPerSecond ~/ GlassMotionBuilder.updatesPerSecond,
+  );
+
   final GlassMotionModel _model = GlassMotionModel();
   final ValueNotifier<Offset> _offset = ValueNotifier(Offset.zero);
-  late final Ticker _ticker;
+  Timer? _timer;
+  int _lastTick = 0;
   StreamSubscription<dynamic>? _subscription;
-  Duration _last = Duration.zero;
   bool _resumed = true;
+
+  bool get _held => widget.hold?.value ?? false;
 
   @override
   void initState() {
     super.initState();
-    _ticker = createTicker(_onTick);
     WidgetsBinding.instance.addObserver(this);
+    widget.hold?.addListener(_onHoldChanged);
     _resumed = _isResumed(WidgetsBinding.instance.lifecycleState);
+  }
+
+  @override
+  void didUpdateWidget(covariant GlassMotionBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.hold == widget.hold) return;
+    oldWidget.hold?.removeListener(_onHoldChanged);
+    widget.hold?.addListener(_onHoldChanged);
+    _onHoldChanged();
   }
 
   static bool _isResumed(AppLifecycleState? state) =>
@@ -342,33 +365,53 @@ class _GlassMotionBuilderState extends State<GlassMotionBuilder>
   }
 
   void _resetPose() {
-    if (_ticker.isActive) _ticker.stop();
+    _stopTimer();
     _model.reset();
     if (_offset.value != Offset.zero) _offset.value = Offset.zero;
   }
 
-  void _onSample(GlassMotionSample sample) {
-    _model.ingest(sample);
-    if (!_model.settled && !_ticker.isActive) {
-      _last = Duration.zero;
-      _ticker.start();
+  void _onHoldChanged() {
+    if (_held) {
+      _stopTimer();
+    } else if (!_model.settled) {
+      _startTimer();
     }
   }
 
-  void _onTick(Duration elapsed) {
-    final dt =
-        (elapsed - _last).inMicroseconds / Duration.microsecondsPerSecond;
-    _last = elapsed;
-    _model.advance(dt);
+  void _onSample(GlassMotionSample sample) {
+    _model.ingest(sample);
+    if (!_model.settled) _startTimer();
+  }
+
+  // A timer rather than a ticker: a ticker would produce a frame on every
+  // vsync (120 Hz) while the glass moves; this caps it at updatesPerSecond.
+  void _startTimer() {
+    if (_timer != null || _held) return;
+    _lastTick = 0;
+    _timer = Timer.periodic(_period, _onTick);
+  }
+
+  void _stopTimer() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  void _onTick(Timer timer) {
+    final steps = timer.tick - _lastTick;
+    _lastTick = timer.tick;
+    _model.advance(
+      steps * _period.inMicroseconds / Duration.microsecondsPerSecond,
+    );
     _offset.value = _model.offset;
-    if (_model.settled) _ticker.stop();
+    if (_model.settled) _stopTimer();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.hold?.removeListener(_onHoldChanged);
     unawaited(_subscription?.cancel());
-    _ticker.dispose();
+    _stopTimer();
     _offset.dispose();
     super.dispose();
   }

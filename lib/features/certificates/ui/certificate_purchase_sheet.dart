@@ -177,8 +177,8 @@ class _CertificatePurchaseSheetState extends State<CertificatePurchaseSheet>
     await _session.purchase();
   }
 
-  /// The sheet is one frosted surface over the page it covers; the fields inside it are
-  /// glass too, but only tint (a [FrostedScope] spares them a second blur each).
+  /// The sheet is one frosted surface over the page it covers; the fields
+  /// inside it use the same flat control material.
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -188,7 +188,7 @@ class _CertificatePurchaseSheetState extends State<CertificatePurchaseSheet>
       tint: dark
           ? const Color(0xFF141414).withValues(alpha: 0.9)
           : Colors.white.withValues(alpha: 0.92),
-      child: FrostedScope(child: _content(context)),
+      child: _content(context),
     );
   }
 

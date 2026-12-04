@@ -84,23 +84,21 @@ Decorative chrome does not need a fake glass treatment. Genuine floating materia
 proved against a moving/textured backdrop and both themes, then active-route interactions
 and large-text clearance must be reviewed.
 
-Implemented material contract: `LiquidGlassDock` keeps the page in a `RepaintBoundary`
-full-bleed behind a bar and keeps hit-testable foreground controls above it. The dock is a
-full-bleed bottom bar (Figma: flush
-to the screen bottom under the home-indicator inset, top corners radius 20, no side or
-bottom margin); `LiquidGlassDock` pads its foreground 16 px at the sides and by the bottom
-inset plus 4 px, so page footers only add their own vertical padding (16 top, 12 bottom).
-The 78 px cart stamp declares `DockOverhang` (27 px) and projects above the bar, centered.
-`onDockHeightChanged` reports the bar height without the inset; consumers still add the
-inset. The material is a `ClipRRect` + `BackdropFilter(Frost.blur, sigma 18)` over the
-bar rectangle only, tinted with the shared `Frost.tint` (dark `#141414` 72 % / light white
-78 %), with a 0.5 px top-edge hairline; the foreground is a `FrostedScope`, so orange
-glass controls on the bar do not blur again. With items the cart stamp gains a pill (total)
-that grows out from behind it and a count badge; stamp and pill stay centred. There is no
-per-frame page snapshot, fragment shader, warm-up,
-platform view or CPU readback. Ordinary chrome uses `AppSurface`/`AppSectionAction`.
-Platform views must not sit under the bar (Flutter cannot blur them). Earlier
-shader/`UIGlassEffect` notes in `STATUS.md` and `FIDELITY.md` are historical.
+The floating cart keeps the 78 px brand stamp and its total centred together.
+The total pill is vertically centred in the 78 px glass, rather than sitting on
+its top edge. Above a bottom safe-area inset Android leaves 4 px, iOS 8 px;
+without an inset both keep 8 px. These are deliberate departures from the
+original flush-bottom Figma bar. Scroll clearance follows the control's height
+and text scaling, leaving the final item reachable.
+
+The dock keeps the live liquid-glass lens without the extra frost layer.
+Ordinary controls use flat fills; round back/search/like buttons have static
+rims instead of separate live blur passes. Profile's «Эффект стекла» is on by
+default and saved locally. Turning it off keeps the same dock geometry with an
+opaque fill and fixed highlight, without dock motion sensors or scroll-frame
+sampling. High contrast remains opaque. No page snapshot or CPU readback is used.
+Platform views must not sit under the bar. Earlier material notes in `STATUS.md`
+and `FIDELITY.md` are historical.
 
 The dedicated plans below were defined before implementation. Dependencies ordered the work; independent card/domain repairs ran alongside shared presentation work. Integration owned builds, formatters, analysis and tests after shared edits settled. Problem/evidence paragraphs describe the original audit, not the current implemented tree. Current commands, route observations and limits are recorded in `STATUS.md`; diagnostic measurements are in `FIDELITY.md`.
 

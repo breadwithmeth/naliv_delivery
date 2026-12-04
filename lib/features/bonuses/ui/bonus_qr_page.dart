@@ -10,6 +10,7 @@ import '../../../design/theme.dart';
 import '../../../design/tokens.dart';
 import '../../../design/typography.dart';
 import '../bonus_account.dart';
+import '../../../ui/glass_preference.dart';
 
 const _enter = Duration(milliseconds: 380);
 const _leave = Duration(milliseconds: 260);
@@ -61,28 +62,28 @@ class BonusQrPlate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) {
-          final side = constraints.biggest.shortestSide;
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(side * 0.1),
-            ),
-            child: Padding(
-              padding: EdgeInsets.all(side * 0.09),
-              child: BarcodeWidget(
-                key: const ValueKey('bonus-qr-code'),
-                barcode: Barcode.qrCode(),
-                data: code,
-                drawText: false,
-                color: Colors.black,
-                backgroundColor: Colors.white,
-                padding: EdgeInsets.zero,
-              ),
-            ),
-          );
-        },
+    builder: (context, constraints) {
+      final side = constraints.biggest.shortestSide;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(side * 0.1),
+        ),
+        child: Padding(
+          padding: EdgeInsets.all(side * 0.09),
+          child: BarcodeWidget(
+            key: const ValueKey('bonus-qr-code'),
+            barcode: Barcode.qrCode(),
+            data: code,
+            drawText: false,
+            color: Colors.black,
+            backgroundColor: Colors.white,
+            padding: EdgeInsets.zero,
+          ),
+        ),
       );
+    },
+  );
 }
 
 /// Full-screen bonus card QR: the largest possible code on a white plate, the
@@ -191,7 +192,9 @@ class _BonusQrPageState extends State<BonusQrPage>
                       final scrim = ColoredBox(
                         color: Colors.black.withValues(alpha: 0.94 * t),
                       );
-                      if (t <= 0 || MediaQuery.highContrastOf(context)) {
+                      if (t <= 0 ||
+                          MediaQuery.highContrastOf(context) ||
+                          !GlassPreference.instance.enabled) {
                         return scrim;
                       }
                       // The liquid-glass scrim: the package's standard path
@@ -202,8 +205,7 @@ class _BonusQrPageState extends State<BonusQrPage>
                         shape: const LiquidRoundedRectangle(borderRadius: 0),
                         settings: LiquidGlassSettings(
                           blur: 24 * t,
-                          glassColor:
-                              Colors.black.withValues(alpha: 0.94 * t),
+                          glassColor: Colors.black.withValues(alpha: 0.94 * t),
                           bodyMode: GlassBodyMode.clear,
                           saturation: 1.0,
                           lightIntensity: 0,
@@ -244,7 +246,8 @@ class _BonusQrPageState extends State<BonusQrPage>
                                 return SingleChildScrollView(
                                   child: ConstrainedBox(
                                     constraints: BoxConstraints(
-                                        minHeight: box.maxHeight),
+                                      minHeight: box.maxHeight,
+                                    ),
                                     child: Center(
                                       child: Padding(
                                         padding: const EdgeInsets.symmetric(
@@ -259,11 +262,13 @@ class _BonusQrPageState extends State<BonusQrPage>
                                               child: Hero(
                                                 tag: widget.heroTag,
                                                 child: BonusQrPlate(
-                                                    code: widget.code),
+                                                  code: widget.code,
+                                                ),
                                               ),
                                             ),
                                             const SizedBox(
-                                                height: AppSpacing.huge),
+                                              height: AppSpacing.huge,
+                                            ),
                                             _Reveal(
                                               animation: animation,
                                               child: _Details(
@@ -306,61 +311,66 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Reveal(
-        animation: animation,
-        rise: 0,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md, vertical: AppSpacing.md),
-          child: Row(
-            children: [
-              const SizedBox(width: AppSpacing.touchTarget),
-              Expanded(
-                child: Center(
-                  child: ExcludeSemantics(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: _onScrim.withValues(alpha: 0.28),
-                        borderRadius: AppRadii.pillAll,
-                      ),
-                    ),
+    animation: animation,
+    rise: 0,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.md,
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: AppSpacing.touchTarget),
+          Expanded(
+            child: Center(
+              child: ExcludeSemantics(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: _onScrim.withValues(alpha: 0.28),
+                    borderRadius: AppRadii.pillAll,
                   ),
                 ),
               ),
-              Tooltip(
-                message: 'Закрыть',
-                child: Semantics(
-                  button: true,
-                  label: 'Закрыть',
-                  excludeSemantics: true,
-                  child: InkResponse(
-                    key: const ValueKey('bonus-qr-close'),
-                    onTap: onClose,
-                    radius: 26,
-                    child: SizedBox.square(
-                      dimension: AppSpacing.touchTarget,
-                      child: Center(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: _onScrim.withValues(alpha: 0.14),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const SizedBox.square(
-                            dimension: 40,
-                            child: Icon(Icons.close_rounded,
-                                size: 22, color: _onScrim),
-                          ),
+            ),
+          ),
+          Tooltip(
+            message: 'Закрыть',
+            child: Semantics(
+              button: true,
+              label: 'Закрыть',
+              excludeSemantics: true,
+              child: InkResponse(
+                key: const ValueKey('bonus-qr-close'),
+                onTap: onClose,
+                radius: 26,
+                child: SizedBox.square(
+                  dimension: AppSpacing.touchTarget,
+                  child: Center(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: _onScrim.withValues(alpha: 0.14),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const SizedBox.square(
+                        dimension: 40,
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 22,
+                          color: _onScrim,
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ],
+            ),
           ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 }
 
 /// Fades (and lifts) its child in over the later part of the route transition,
@@ -374,20 +384,23 @@ class _Reveal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: animation,
-        child: child,
-        builder: (context, child) {
-          final t = const Interval(0.35, 1, curve: AppMotion.out)
-              .transform(animation.value);
-          return Opacity(
-            opacity: t,
-            child: Transform.translate(
-              offset: Offset(0, rise * (1 - t)),
-              child: child,
-            ),
-          );
-        },
+    animation: animation,
+    child: child,
+    builder: (context, child) {
+      final t = const Interval(
+        0.35,
+        1,
+        curve: AppMotion.out,
+      ).transform(animation.value);
+      return Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, rise * (1 - t)),
+          child: child,
+        ),
       );
+    },
+  );
 }
 
 class _Details extends StatelessWidget {
@@ -418,18 +431,22 @@ class _Details extends StatelessWidget {
           const SizedBox(height: AppSpacing.xl),
           Text.rich(
             key: const ValueKey('bonus-qr-balance'),
-            TextSpan(children: [
-              TextSpan(
-                text: bonusNumberLabel(balance!),
-                style:
-                    AppTypography.displayBold.copyWith(color: palette.accent),
-              ),
-              TextSpan(
-                text: ' $balanceCaption',
-                style: AppTypography.bodySmallSemibold
-                    .copyWith(color: _onScrimMuted),
-              ),
-            ]),
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: bonusNumberLabel(balance!),
+                  style: AppTypography.displayBold.copyWith(
+                    color: palette.accent,
+                  ),
+                ),
+                TextSpan(
+                  text: ' $balanceCaption',
+                  style: AppTypography.bodySmallSemibold.copyWith(
+                    color: _onScrimMuted,
+                  ),
+                ),
+              ],
+            ),
             textAlign: TextAlign.center,
           ),
         ],
@@ -440,9 +457,10 @@ class _Details extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Код карты',
-                  style:
-                      AppTypography.labelMedium.copyWith(color: _onScrimMuted)),
+              Text(
+                'Код карты',
+                style: AppTypography.labelMedium.copyWith(color: _onScrimMuted),
+              ),
               const SizedBox(height: AppSpacing.xs),
               Text(
                 code,

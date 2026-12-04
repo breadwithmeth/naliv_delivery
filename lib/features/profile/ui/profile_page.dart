@@ -15,6 +15,7 @@ import '../../../ui/app_icon.dart';
 import '../../../ui/app_top_bar.dart';
 import '../../../ui/frosted_controls.dart';
 import '../../../ui/frosted_surface.dart';
+import '../../../ui/glass_preference.dart';
 import '../../../ui/settings_widgets.dart';
 
 import '../profile_account.dart';
@@ -165,7 +166,8 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       builder: (context) => AlertDialog(
         title: const Text('Выйти из аккаунта?'),
         content: const Text(
-            'Корзина сохранится. Для заказов и карт понадобится вход.'),
+          'Корзина сохранится. Для заказов и карт понадобится вход.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -186,9 +188,11 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     } catch (_) {
       if (mounted) {
         setState(() => _logoutFailed = true);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Не удалось завершить выход. Повторите попытку.'),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Не удалось завершить выход. Повторите попытку.'),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _loggingOut = false);
@@ -242,7 +246,9 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
             iconAsset: AppIcons.addresses,
             title: 'Адреса',
             subtitle: _summary(
-                _account?.addressSummary, 'Войдите, чтобы сохранить адрес'),
+              _account?.addressSummary,
+              'Войдите, чтобы сохранить адрес',
+            ),
             subtitleSemantics: _account?.addressSummary,
             chevron: true,
             onTap: open(AppDestination.addresses),
@@ -252,7 +258,9 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
             iconAsset: AppIcons.cards,
             title: 'Карты',
             subtitle: _summary(
-                _account?.cardsSummary, 'Войдите, чтобы управлять картами'),
+              _account?.cardsSummary,
+              'Войдите, чтобы управлять картами',
+            ),
             chevron: true,
             onTap: open(AppDestination.cards),
           ),
@@ -260,7 +268,8 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       ),
       SettingsSection(
         title: 'Приложение',
-        footer: 'Если сбор включён, приложение отправляет разработчикам отчёты '
+        footer:
+            'Если сбор включён, приложение отправляет разработчикам отчёты '
             'о сбоях, чтобы ошибки исправлялись быстрее. По умолчанию он '
             'выключен, настройку можно изменить в любой момент.',
         children: [
@@ -302,6 +311,18 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
               ],
             ),
           ),
+          ListenableBuilder(
+            listenable: GlassPreference.instance,
+            builder: (context, _) => SettingsRow(
+              key: const ValueKey('profile-row-glass'),
+              icon: Icons.blur_on,
+              title: 'Эффект стекла',
+              subtitle: 'Выключите, если приложение подтормаживает',
+              switchKey: const ValueKey('profile-glass-switch'),
+              switchValue: GlassPreference.instance.enabled,
+              onSwitch: GlassPreference.instance.saving ? null : _setGlass,
+            ),
+          ),
           if (AppHaptics.supported)
             ListenableBuilder(
               listenable: AppHaptics.preference,
@@ -310,13 +331,17 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                 return SettingsRow(
                   icon: Icons.vibration,
                   title: 'Тактильный отклик',
-                  subtitle: pref.loadFailed ? 'Не удалось загрузить · повторить'
-                      : pref.enabled == null ? 'Загрузка настройки…'
+                  subtitle: pref.loadFailed
+                      ? 'Не удалось загрузить · повторить'
+                      : pref.enabled == null
+                      ? 'Загрузка настройки…'
                       : 'При добавлении товара и изменении выбора',
                   switchKey: const ValueKey('profile-haptics-switch'),
                   switchValue: pref.enabled ?? false,
                   onTap: pref.loadFailed ? pref.load : null,
-                  onSwitch: pref.enabled == null || pref.saving ? null : _setHaptics,
+                  onSwitch: pref.enabled == null || pref.saving
+                      ? null
+                      : _setHaptics,
                 );
               },
             ),
@@ -335,12 +360,12 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
             subtitle: _consentLoadFailed
                 ? 'Ошибка настройки · повторить'
                 : _consent == null
-                    ? 'Загрузка настройки…'
-                    : _consentSaving
-                        ? 'Сохраняем настройку…'
-                        : _consent!
-                            ? 'Отправляем отчёты об ошибках'
-                            : 'Отчёты об ошибках не отправляются',
+                ? 'Загрузка настройки…'
+                : _consentSaving
+                ? 'Сохраняем настройку…'
+                : _consent!
+                ? 'Отправляем отчёты об ошибках'
+                : 'Отчёты об ошибках не отправляются',
             switchKey: const ValueKey('profile-telemetry-switch'),
             switchValue: _consent ?? false,
             onSwitch: _consent == null || _consentSaving ? null : _setConsent,
@@ -457,8 +482,9 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   Widget _accountHeader(AppPalette palette) {
     final account = _account;
     final reduced = MediaQuery.disableAnimationsOf(context);
-    final name =
-        account == null ? 'Вы не вошли' : account.name ?? 'Личный кабинет';
+    final name = account == null
+        ? 'Вы не вошли'
+        : account.name ?? 'Личный кабинет';
     final detail = account == null
         ? 'Войдите, чтобы пользоваться заказами и картами'
         : account.phone;
@@ -468,8 +494,9 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         Row(
           children: [
             AnimatedContainer(
-              duration:
-                  reduced ? Duration.zero : const Duration(milliseconds: 200),
+              duration: reduced
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
               key: const ValueKey('profile-avatar'),
               width: 64,
               height: 64,
@@ -486,16 +513,19 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                 children: [
                   Text(
                     name,
-                    key:
-                        account == null ? null : const ValueKey('profile-name'),
-                    style: AppTypography.headlineMedium
-                        .copyWith(color: palette.textPrimary),
+                    key: account == null
+                        ? null
+                        : const ValueKey('profile-name'),
+                    style: AppTypography.headlineMedium.copyWith(
+                      color: palette.textPrimary,
+                    ),
                   ),
                   if (detail != null)
                     Text(
                       detail,
-                      style: AppTypography.bodySmall
-                          .copyWith(color: palette.textSecondary),
+                      style: AppTypography.bodySmall.copyWith(
+                        color: palette.textSecondary,
+                      ),
                     ),
                 ],
               ),
@@ -509,13 +539,24 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
             onPressed: _signingIn ? null : _signIn,
             borderRadius: AppRadii.pillAll,
             minHeight: 49,
-            child: Text(_signingIn
-                ? 'Открываем вход…'
-                : 'Войти или зарегистрироваться'),
+            child: Text(
+              _signingIn ? 'Открываем вход…' : 'Войти или зарегистрироваться',
+            ),
           ),
         ],
       ],
     );
+  }
+
+  Future<void> _setGlass(bool value) async {
+    try {
+      await GlassPreference.instance.setEnabled(value);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Не удалось сохранить эффект стекла')),
+      );
+    }
   }
 
   Future<void> _setHaptics(bool value) async {
@@ -554,9 +595,9 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     } catch (_) {
       await _loadConsent();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Не удалось сохранить настройку'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Не удалось сохранить настройку')),
+      );
     } finally {
       if (mounted) setState(() => _consentSaving = false);
     }

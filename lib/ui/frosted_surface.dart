@@ -1,36 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../design/theme.dart';
 import '../design/tokens.dart';
 
-/// Shared smoked/opal glass. The tint keeps controls readable over product
-/// photos; the standard renderer supplies a narrow highlight at the edge.
+/// Shared smoked/opal control material: a nearly opaque tint that keeps
+/// controls readable over product photos.
 ///
-/// [FrostedDock] (the bottom bar), the cart button, the round top-bar discs
-/// (`AppIconButton`), floating fields and orange controls use these tokens so
-/// the material reads the same everywhere.
+/// `FrostedDock` (the bottom bar) keeps real liquid glass; controls do not
+/// read the backdrop, because a backdrop pass per control cost GPU time on
+/// every scrolled frame while the 95 % tint hid the blur anyway.
 abstract final class Frost {
-  /// Blur radius of the frost: light, softening content behind just enough
-  /// that it reads as colour masses instead of text.
-  static const double sigma = 8;
-
-  static const double refraction = 1.45;
-
-  /// The standard shader uses thickness to shape the specular rim; it does
-  /// not sample or displace the scrolling backdrop.
-  static const double depth = 26;
-
-  static const double dispersion = 0.035;
-
   /// Neutral fill for controls and fields.
   static Color tint(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? const Color(0xF2191817)
-          : const Color(0xF3FFFDFA);
+      ? const Color(0xF2191817)
+      : const Color(0xF3FFFDFA);
 
-  /// Nearly opaque fill for orange glass controls.
+  /// Nearly opaque fill for orange controls.
   static Color accent(BuildContext context) =>
       context.palette.accent.withValues(alpha: 0.96);
 
@@ -38,76 +25,16 @@ abstract final class Frost {
   /// similar colour.
   static Color edge(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? Colors.white.withValues(alpha: 0.08)
-          : Colors.black.withValues(alpha: 0.06);
-
-  /// Stationary control glass; the floating dock has its own optical profile.
-  static LiquidGlassSettings glass(
-    BuildContext context, {
-    Color? tint,
-  }) =>
-      LiquidGlassSettings(
-        blur: sigma,
-        glassColor: tint ?? Frost.tint(context),
-        bodyMode: GlassBodyMode.clear,
-        saturation: 1.0,
-        refractiveIndex: refraction,
-        thickness: depth,
-        lightIntensity: 0.7,
-        chromaticAberration: dispersion,
-        shadow: const [],
-        shadowElevation: 0,
-      );
+      ? Colors.white.withValues(alpha: 0.08)
+      : Colors.black.withValues(alpha: 0.06);
 }
 
-/// The liquid-glass shape for a design [BorderRadius]: a superellipse when all
-/// corners match, a vertical one when only the top and bottom pairs differ.
-LiquidShape liquidShapeFor(BorderRadius radius) {
-  final top = radius.topLeft.x;
-  final bottom = radius.bottomLeft.x;
-  if (radius.topLeft.x == radius.topRight.x &&
-      radius.topRight.x == radius.bottomRight.x &&
-      radius.bottomRight.x == radius.bottomLeft.x) {
-    return LiquidRoundedSuperellipse(borderRadius: top);
-  }
-  if (radius.topLeft.x == radius.topRight.x &&
-      radius.bottomLeft.x == radius.bottomRight.x) {
-    return LiquidVerticalRoundedSuperellipse(
-      topRadius: top,
-      bottomRadius: bottom,
-    );
-  }
-  // Fully asymmetric radii have no liquid-glass shape; the dominant radius
-  // keeps the silhouette close. No current caller reaches this branch.
-  final largest = radius.topLeft.x < radius.topRight.x
-      ? radius.topRight.x
-      : radius.topLeft.x;
-  return LiquidRoundedSuperellipse(
-    borderRadius: largest < radius.bottomRight.x
-        ? radius.bottomRight.x
-        : (largest < radius.bottomLeft.x ? radius.bottomLeft.x : largest),
-  );
-}
-
-/// Marks a subtree that is already drawn over a frosted backdrop, such as the
-/// controls inside a scrolled [FrostedHeaderLayout]. A [FrostedSurface] inside
-/// it paints only its tint: blurring an already blurred region again would cost
-/// a second backdrop pass and look the same.
-class FrostedScope extends InheritedWidget {
-  const FrostedScope({required super.child, super.key});
-
-  static bool isInside(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<FrostedScope>() != null;
-
-  @override
-  bool updateShouldNotify(FrostedScope oldWidget) => false;
-}
-
-/// A frosted shape: the liquid-glass material ([Frost] blur and tint with the
-/// package's specular rim), a hairline edge and an outer shadow, clipped to
-/// [borderRadius].
+/// A frosted control shape: the [Frost] tint, an optional hairline [edge], an
+/// optional painted [rim] light and an outer [shadow], within [borderRadius].
 ///
-/// With [MediaQueryData.highContrast] the surface is opaque instead.
+/// It never samples what lies beneath, so it costs nothing extra while the
+/// page scrolls. With [MediaQueryData.highContrast] the fill is opaque and
+/// the rim is left out.
 class FrostedSurface extends StatelessWidget {
   const FrostedSurface({
     required this.child,
@@ -116,51 +43,105 @@ class FrostedSurface extends StatelessWidget {
     this.padding = EdgeInsets.zero,
     this.shadow = true,
     this.edge = true,
+    this.rim = false,
     super.key,
   });
 
   final Widget child;
   final BorderRadius borderRadius;
 
-  /// Fill drawn over the blur; defaults to [Frost.tint].
+  /// Fill colour; defaults to [Frost.tint].
   final Color? tint;
   final EdgeInsetsGeometry padding;
   final bool shadow;
   final bool edge;
+
+  /// A light line along the inside of the outline, brightest at the top: the
+  /// glass highlight of round buttons, painted instead of rendered.
+  final bool rim;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final fill = tint ?? Frost.tint(context);
     final opaque = MediaQuery.highContrastOf(context);
-    final flat = opaque || FrostedScope.isInside(context);
-    final content = DecoratedBox(
+    Widget surface = DecoratedBox(
       decoration: BoxDecoration(
-        color: opaque ? Color.alphaBlend(fill, palette.background) : (flat ? fill : null),
+        color: opaque ? Color.alphaBlend(fill, palette.background) : fill,
         borderRadius: borderRadius,
-        border:
-            edge ? Border.all(color: Frost.edge(context), width: 0.5) : null,
+        border: edge
+            ? Border.all(color: Frost.edge(context), width: 0.5)
+            : null,
       ),
       child: Padding(padding: padding, child: child),
     );
-    final glass = flat
-        ? content
-        : AdaptiveGlass(
-            shape: liquidShapeFor(borderRadius),
-            settings: Frost.glass(context, tint: fill),
-            quality: GlassQuality.standard,
-            allowElevation: false,
-            child: content,
-          );
-    if (!shadow) return glass;
+    if (rim && !opaque) {
+      surface = CustomPaint(
+        foregroundPainter: _RimPainter(
+          borderRadius: borderRadius,
+          dark: Theme.of(context).brightness == Brightness.dark,
+        ),
+        child: surface,
+      );
+    }
+    if (!shadow) return surface;
     return CustomPaint(
       painter: _OuterShadowPainter(
         borderRadius: borderRadius,
         color: palette.shadow,
       ),
-      child: glass,
+      child: surface,
     );
   }
+}
+
+/// The edge of a glass disc, painted: in dark mode one light stroke, brightest
+/// at the top, dimmer at the sides, returning at the bottom; in light mode a
+/// dark hairline (as glass reads on white) with a light top highlight inside.
+class _RimPainter extends CustomPainter {
+  const _RimPainter({required this.borderRadius, required this.dark});
+
+  final BorderRadius borderRadius;
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final bounds = Offset.zero & size;
+    final shape = borderRadius.toRRect(bounds);
+    if (!dark) {
+      canvas.drawRRect(
+        shape.deflate(0.5),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = Colors.black.withValues(alpha: 0.14),
+      );
+    }
+    final top = dark ? 0.6 : 1.0;
+    final side = dark ? 0.24 : 0.0;
+    final bottom = dark ? 0.4 : 0.0;
+    canvas.drawRRect(
+      dark ? shape.deflate(0.5) : shape.deflate(1.5),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: top),
+            Colors.white.withValues(alpha: side),
+            Colors.white.withValues(alpha: bottom),
+          ],
+          stops: const [0, 0.5, 1],
+        ).createShader(bounds),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RimPainter oldDelegate) =>
+      borderRadius != oldDelegate.borderRadius || dark != oldDelegate.dark;
 }
 
 /// The design's control shadow (`radius 8, offset (0, 4)`), drawn only outside
@@ -250,7 +231,8 @@ class _FrostedHeaderLayoutState extends State<FrostedHeaderLayout> {
 
   bool _onScroll(ScrollNotification notification) {
     if (notification.depth == 0 && notification.metrics.axis == Axis.vertical) {
-      _scrolled.value = notification.metrics.pixels >
+      _scrolled.value =
+          notification.metrics.pixels >
           notification.metrics.minScrollExtent + 0.5;
     }
     return false;
@@ -319,25 +301,27 @@ class _HeaderFade extends StatelessWidget {
           ? Duration.zero
           : const Duration(milliseconds: 180),
       curve: Curves.easeOut,
-      builder: (context, t, _) => LayoutBuilder(builder: (context, box) {
-        if (t == 0 || box.maxHeight <= 0) return const SizedBox.expand();
-        final end = (solidUntil / box.maxHeight).clamp(0.0, 0.98);
-        return DecoratedBox(
-          key: const ValueKey('header-scrim'),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: [0, end, 1],
-              colors: [
-                base.withValues(alpha: t),
-                base.withValues(alpha: t),
-                base.withValues(alpha: 0),
-              ],
+      builder: (context, t, _) => LayoutBuilder(
+        builder: (context, box) {
+          if (t == 0 || box.maxHeight <= 0) return const SizedBox.expand();
+          final end = (solidUntil / box.maxHeight).clamp(0.0, 0.98);
+          return DecoratedBox(
+            key: const ValueKey('header-scrim'),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0, end, 1],
+                colors: [
+                  base.withValues(alpha: t),
+                  base.withValues(alpha: t),
+                  base.withValues(alpha: 0),
+                ],
+              ),
             ),
-          ),
-        );
-      }),
+          );
+        },
+      ),
     );
   }
 }
@@ -354,7 +338,9 @@ class _SizeReporter extends SingleChildRenderObjectWidget {
 
   @override
   void updateRenderObject(
-      BuildContext context, _RenderSizeReporter renderObject) {
+    BuildContext context,
+    _RenderSizeReporter renderObject,
+  ) {
     renderObject.onHeight = onHeight;
   }
 }

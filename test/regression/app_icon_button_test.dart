@@ -35,7 +35,7 @@ void main() {
   for (final dark in [true, false]) {
     final theme = dark ? 'dark' : 'light';
 
-    testWidgets('$theme disc is the cart material: frosted, no hairline',
+    testWidgets('$theme disc is the cart material: no live blur, a painted rim',
         (tester) async {
       await _pump(
         tester,
@@ -47,13 +47,10 @@ void main() {
           matching: find.byType(FrostedSurface)));
       expect(surface.edge, isFalse);
       expect(surface.shadow, isTrue);
-      expect(
-        find.descendant(
-          of: find.byType(AppIconButton),
-          matching: find.byType(AdaptiveGlass),
-        ),
-        findsOneWidget,
-      );
+      expect(surface.rim, isTrue);
+      // A backdrop-reading glass per control cost a GPU pass on every
+      // scrolled frame; the disc is a flat fill with a painted rim.
+      expect(find.byType(AdaptiveGlass), findsNothing);
     });
 
     testWidgets('$theme liked disc is red frosted glass', (tester) async {
@@ -70,18 +67,9 @@ void main() {
       final surface =
           tester.widget<FrostedSurface>(find.byType(FrostedSurface));
       expect(surface.tint, AppIconButton.likedFill(palette));
-      expect(find.byType(AdaptiveGlass), findsOneWidget);
+      expect(find.byType(AdaptiveGlass), findsNothing);
     });
   }
-
-  testWidgets('inside an already frosted region the disc does not blur again',
-      (tester) async {
-    await _pump(
-      tester,
-      const FrostedScope(child: AppIconButton(asset: AppIcons.back)),
-    );
-    expect(find.byType(AdaptiveGlass), findsNothing);
-  });
 
   testWidgets('opaque fill stays a flat cheap disc', (tester) async {
     final fill = AppPalette.dark.surfaceMuted;

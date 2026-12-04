@@ -213,7 +213,8 @@ class MainActivity : FlutterActivity() {
 /**
  * Streams `[monotonicSeconds, ax, ay, az, gx, gy, gz]` (g and rad/s, current
  * screen axes) at most ~30 Hz while a Dart listener exists and the
- * activity is resumed. Sensors are read in place: no permissions, no threads;
+ * activity is resumed, and at ~5 Hz once the phone has rested (see
+ * [GlassMotionRate]). Sensors are read in place: no permissions, no threads;
  * callbacks arrive on the main looper, which is also what EventSink requires.
  */
 internal class GlassMotionStream(
@@ -232,6 +233,12 @@ internal class GlassMotionStream(
   private var gyroX = 0.0
   private var gyroY = 0.0
   private var gyroZ = 0.0
+  private val rate = GlassMotionRate()
+  private val applyRate = Runnable {
+    if (!running) return@Runnable
+    sensors.unregisterListener(this)
+    register()
+  }
 
   override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
     sink = events
@@ -260,11 +267,22 @@ internal class GlassMotionStream(
     if (shouldRun) {
       lastEmitNanos = 0L
       gyroNanos = 0L
-      sensors.registerListener(this, accelerometer, SAMPLING_PERIOD_US, handler)
-      gyroscope?.let { sensors.registerListener(this, it, SAMPLING_PERIOD_US, handler) }
+      rate.reset()
+      register()
     } else {
+      handler.removeCallbacks(applyRate)
       sensors.unregisterListener(this)
     }
+  }
+
+  // The rate is a hint: Android may keep delivering at another client's
+  // faster rate, so resting mode also decimates in onSensorChanged and lets
+  // the hardware batch events to wake the app less often.
+  private fun register() {
+    val period = if (rate.fast) SAMPLING_PERIOD_US else REST_PERIOD_US
+    val latency = if (rate.fast) 0 else REST_BATCH_US
+    sensors.registerListener(this, accelerometer, period, latency, handler)
+    gyroscope?.let { sensors.registerListener(this, it, period, latency, handler) }
   }
 
   override fun onSensorChanged(event: SensorEvent) {
@@ -277,14 +295,17 @@ internal class GlassMotionStream(
         gyroY = v[1].toDouble()
         gyroZ = v[2].toDouble()
         gyroNanos = event.timestamp
+        if (rate.onGyro(event.timestamp, gyroX, gyroY, gyroZ)) handler.post(applyRate)
       }
       Sensor.TYPE_ACCELEROMETER -> {
         val now = event.timestamp
-        if (lastEmitNanos != 0L && now - lastEmitNanos < MIN_INTERVAL_NANOS) return
+        val g = SensorManager.GRAVITY_EARTH.toDouble()
+        if (rate.onAccel(now, v[0] / g, v[1] / g, v[2] / g)) handler.post(applyRate)
+        val interval = if (rate.fast) MIN_INTERVAL_NANOS else REST_INTERVAL_NANOS
+        if (lastEmitNanos != 0L && now - lastEmitNanos < interval) return
         val rotation = activity.window.decorView.display?.rotation ?: return
         lastEmitNanos = now
         val gyroFresh = gyroNanos != 0L && abs(now - gyroNanos) <= GYRO_STALE_NANOS
-        val g = SensorManager.GRAVITY_EARTH.toDouble()
         values[0] = now / 1e9
         writeScreenVector(1, rotation, v[0] / g, v[1] / g, v[2] / g)
         if (gyroFresh) {
@@ -328,7 +349,10 @@ internal class GlassMotionStream(
 
   private companion object {
     const val SAMPLING_PERIOD_US = 33_000
+    const val REST_PERIOD_US = 200_000
+    const val REST_BATCH_US = 400_000
     const val MIN_INTERVAL_NANOS = 30_000_000L
+    const val REST_INTERVAL_NANOS = 190_000_000L
     const val GYRO_STALE_NANOS = 250_000_000L
   }
 }

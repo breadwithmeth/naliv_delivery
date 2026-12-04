@@ -9,10 +9,10 @@ import 'package:naliv_delivery/design/theme.dart';
 import 'package:naliv_delivery/ui/frosted_dock.dart';
 import 'package:naliv_delivery/ui/frosted_surface.dart';
 
-/// Regression guards for the liquid-glass material that replaced the app's
-/// BackdropFilter frost: the package's shader must load (otherwise every
-/// surface silently renders the package's near-transparent fallback tint) and
-/// the design's tint must composite exactly over the blurred backdrop.
+/// Regression guards for the control material: a flat tint (optionally with a
+/// painted rim) composited exactly over whatever lies beneath, and the dock's
+/// liquid glass, whose shader must load (otherwise it silently renders the
+/// package's near-transparent fallback tint).
 void main() {
   setUpAll(() async {
     // Inside the per-test fake async zone the shader's lazy load never lands,
@@ -144,6 +144,74 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AdaptiveGlass), findsNothing);
   });
+
+  for (final dark in [false, true]) {
+    for (final rim in [true, false]) {
+      testWidgets(
+        '${rim ? "a painted rim marks" : "no rim leaves"} the top edge '
+        'in ${dark ? "dark" : "light"} mode',
+        (tester) async {
+          tester.view.physicalSize = const Size(300, 200);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.reset);
+          final key = GlobalKey();
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: dark ? AppTheme.dark() : AppTheme.light(),
+              home: Scaffold(
+                backgroundColor: const Color(0xFF808080),
+                body: Center(
+                  child: RepaintBoundary(
+                    key: key,
+                    child: SizedBox(
+                      width: 200,
+                      height: 80,
+                      child: FrostedSurface(
+                        shadow: false,
+                        edge: false,
+                        rim: rim,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final boundary =
+              key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+          final (top, middle) = (await tester.runAsync(() async {
+            final image = await boundary.toImage(pixelRatio: 1);
+            try {
+              final data =
+                  await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+              double luma(int x, int y) {
+                final o = 4 * (y * image.width + x);
+                return Color.fromARGB(
+                  255,
+                  data!.getUint8(o),
+                  data.getUint8(o + 1),
+                  data.getUint8(o + 2),
+                ).computeLuminance();
+              }
+
+              return (luma(100, 0), luma(100, 40));
+            } finally {
+              image.dispose();
+            }
+          }))!;
+          if (rim) {
+            // Light: a dark hairline; dark: a light stroke.
+            expect((top - middle).abs(), greaterThan(0.01));
+            expect(top < middle, !dark);
+          } else {
+            expect((top - middle).abs(), lessThan(0.005));
+          }
+        },
+      );
+    }
+  }
 
   for (final dark in [false, true]) {
     final background = dark ? _nearBlack : Colors.white;

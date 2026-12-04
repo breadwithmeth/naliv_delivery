@@ -8,6 +8,7 @@ import 'package:naliv_delivery/utils/cart_provider.dart';
 import 'package:naliv_delivery/utils/business_provider.dart';
 import 'package:naliv_delivery/core/like_action.dart';
 import 'package:naliv_delivery/ui/app_haptics.dart';
+import 'package:naliv_delivery/ui/glass_preference.dart';
 import 'package:naliv_delivery/utils/browser_history.dart';
 import 'package:naliv_delivery/utils/browser_route_history_observer.dart';
 import 'package:naliv_delivery/utils/liked_items_provider.dart';
@@ -73,6 +74,8 @@ Future<void> main() async {
         // Pre-warms the liquid-glass shaders alongside the other bootstrap
         // work so the first frosted surface never renders a fallback frame.
         LiquidGlassWidgets.initialize(),
+        // Before the first frame, so the dock never flips glass → opaque.
+        GlassPreference.instance.load(),
       ]);
       final packageInfo = bootstrap[0] as PackageInfo;
 

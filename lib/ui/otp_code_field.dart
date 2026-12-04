@@ -378,9 +378,7 @@ class _OtpCodeFieldState extends State<OtpCodeField> {
             child: ExcludeSemantics(
               // The painted boxes must not intercept the field's gestures.
               child: IgnorePointer(
-                // The page behind is flat: boxes paint only tint and edge
-                // instead of six backdrop blurs.
-                child: FrostedScope(child: Row(children: boxes)),
+                child: Row(children: boxes),
               ),
             ),
           ),

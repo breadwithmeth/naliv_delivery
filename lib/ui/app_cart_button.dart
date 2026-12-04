@@ -14,13 +14,13 @@ import 'motion_widgets.dart';
 /// The sharp, accessible foreground of the single floating cart dock.
 ///
 /// `FrostedDock` supplies the floating lens behind it. The control
-/// is always the scalloped brand stamp, [stampSize] across, rising
-/// [stampOverhang] above the bar. When the cart has items an orange glass pill
-/// grows out from behind the stamp to its right and carries the total, and a
-/// red count badge sits on the stamp's top-left shoulder; the stamp and pill
-/// together stay centred on the screen, so the stamp slides aside as the pill
-/// opens. Consumers reserve [clearanceFor] plus their bottom inset for the final
-/// scrolling item.
+/// is always the scalloped brand stamp, [stampSize] across, with the total's
+/// pill centred vertically in the bar. When the cart has items an orange pill
+/// grows out from behind the stamp to its right
+/// and carries the total, and a red count badge sits on the stamp's top-left
+/// shoulder; the stamp and pill together stay centred on the screen, so the
+/// stamp slides aside as the pill opens. Consumers reserve [clearanceFor] plus
+/// their bottom inset for the final scrolling item.
 class AppCartButton extends StatefulWidget {
   const AppCartButton({
     required this.itemCount,
@@ -37,9 +37,6 @@ class AppCartButton extends StatefulWidget {
 
   /// Diameter of the brand stamp.
   static const double stampSize = 78;
-
-  /// How far the stamp rises above the bar's top edge.
-  static const double stampOverhang = AppSpacing.md;
 
   /// Height of the total's pill at the design's text size; it grows with the
   /// user's text scale.
@@ -59,29 +56,29 @@ class AppCartButton extends StatefulWidget {
   static const double _totalHeight = 1.3;
 
   static double _pillHeightFor(BuildContext context) => math.max(
-        pillHeight,
-        MediaQuery.textScalerOf(context).scale(_totalSize) * _totalHeight + 8,
-      );
+    pillHeight,
+    MediaQuery.textScalerOf(context).scale(_totalSize) * _totalHeight + 8,
+  );
 
   /// Distance from the control's top to the pill's centre line.
-  static double _pillCentre(BuildContext context) => math.max(
-        stampSize / 2 + _pillDrop,
-        _pillHeightFor(context) / 2,
-      );
+  static double _pillCentre(BuildContext context) =>
+      math.max(stampSize / 2 + _pillDrop, _pillHeightFor(context) / 2);
 
   /// Height of the control's box: the stamp, or the pill when large text makes
   /// it taller than the stamp's lower half.
-  static double _boxHeight(BuildContext context) => math.max(
-        stampSize,
-        _pillCentre(context) + _pillHeightFor(context) / 2,
-      );
+  static double _boxHeight(BuildContext context) =>
+      math.max(stampSize, _pillCentre(context) + _pillHeightFor(context) / 2);
 
-  /// The space the dock occupies above the bottom safe-area inset, plus a
-  /// gutter: the control's box (stamp rise included), the dock's base padding
-  /// and the scroll gutter.
+  /// Match the space below the control to its small projection above the bar,
+  /// keeping the pill centred without increasing the glass height.
+  static double _overhang(BuildContext context) =>
+      math.max(0.0, _pillCentre(context) - _boxHeight(context) / 2);
+
+  /// Space above the bottom safe area, including the control and scroll gutter.
   static double clearanceFor(BuildContext context) =>
       _boxHeight(context) +
-      FrostedDock.basePadding +
+      _overhang(context) +
+      FrostedDock.bottomGapOf(context) +
       AppSpacing.xl;
 
   bool get _filled => itemCount > 0 && total != null;
@@ -147,7 +144,8 @@ class _AppCartButtonState extends State<AppCartButton>
     if (!widget.visible) return const SizedBox.shrink();
     final box = AppCartButton._boxHeight(context);
     return DockOverhang(
-      extent: AppCartButton.stampOverhang,
+      extent: AppCartButton._overhang(context),
+      bottomInset: AppCartButton._overhang(context),
       child: Semantics(
         container: true,
         button: true,
@@ -155,7 +153,7 @@ class _AppCartButtonState extends State<AppCartButton>
         onTap: widget.onTap,
         label: widget._filled
             ? 'Открыть корзину, товаров: ${widget.itemCount}, '
-                '${formatTenge(widget.total!)}'
+                  '${formatTenge(widget.total!)}'
             : 'Открыть корзину',
         child: ExcludeSemantics(
           child: SizedBox(
@@ -188,8 +186,11 @@ class _AppCartButtonState extends State<AppCartButton>
     final palette = context.palette;
     final shadow = AppShadows.control(palette);
     final pillFade = const Interval(0, .4).transform(open);
-    final badgeScale =
-        const Interval(.35, 1, curve: AppMotion.overshoot).transform(open);
+    final badgeScale = const Interval(
+      .35,
+      1,
+      curve: AppMotion.overshoot,
+    ).transform(open);
     return SizedBox(
       height: box,
       child: Stack(
@@ -256,10 +257,7 @@ class _AppCartButtonState extends State<AppCartButton>
               key: const ValueKey('cart-badge'),
               left: -4,
               top: -2,
-              child: Transform.scale(
-                scale: badgeScale,
-                child: _badge(context),
-              ),
+              child: Transform.scale(scale: badgeScale, child: _badge(context)),
             ),
         ],
       ),

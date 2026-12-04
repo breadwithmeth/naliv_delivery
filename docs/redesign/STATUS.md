@@ -172,14 +172,16 @@ Design: `docs/redesign/2026-11-04-client-flow-overhaul.md`.
 
 ### One frosted material, payment, OTP, settings and bonus QR — 2026-11-04
 
-- **One material.** `lib/ui/frosted_surface.dart` (`Frost`, `FrostedSurface`, `FrostedScope`,
-  `FrostedHeaderLayout`) is shared by the bottom dock, the new scroll-frosted headers (status
-  bar included, the design's dark header with opacity), glass back/search/like discs,
-  certificate fields, the support composer and the search pill. Header controls are scoped so
-  nothing blurs twice.
+- **Material (current).** The dock retains the live lens without extra frost.
+  Ordinary surfaces no longer read the backdrop; round controls use static rims,
+  including a dark hairline and inner highlight in the light theme. Profile's
+  «Эффект стекла» saves a local opt-out: the dock becomes opaque with a fixed
+  highlight, without changing its geometry or running dock motion sensors.
 - **Cart.** `AppCartButton` is the design's 78 px stamp; with items a pill with the total emerges
   from behind it and a brand-red count badge sits on the stamp. The search page uses the same
   control (its Figma variant is wrong and was not adopted).
+  The total is centred vertically in the glass, with only a small stamp projection.
+  Android keeps 4 px above a bottom safe-area inset; iOS keeps 8 px.
 - **Payment.** The page sits on `FrostedDock` with one strong full-width pay action; cards scroll
   under the bar, and the list ends at the measured bar height. Kaspi and cards share one row
   anatomy, with the full Kaspi logo and Gold. Every Kaspi failure path has its own
