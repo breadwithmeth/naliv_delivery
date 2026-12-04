@@ -220,23 +220,29 @@ class _FrostedBar extends StatelessWidget {
       // instead of a flat tint, a darkened edge and two rim light lobes. Our
       // glyphs do not flip light/dark like Apple's, so the dark material dims
       // bright content under the white total a little more.
+      // An unweighted frost (frostWeight 1) skips the package's extra
+      // backdrop colour pass, which dominated the frost's cost on Android.
       final material = dark
           ? LiquidGlassSettings.ios27Dark.copyWith(
               glassColor: tint ?? const Color(0x47141416),
               bodyShade: 0.5,
+              frostWeight: 1,
             )
           : LiquidGlassSettings.ios27Light.copyWith(
               glassColor: tint,
+              frostWeight: 1,
               // Without the native frost the fallback's thin rim shade
               // vanishes on white; its meniscus absorption keeps the edge.
               edgeAbsorption: refract ? null : 0.42,
             );
       // Larger glass reads as thicker, with a stronger lens band at the rim.
+      // Tilt moves only the light: a thickness change re-renders the lens
+      // geometry on every motion frame.
       final depth = (size.height * 0.55).clamp(32.0, 52.0);
       Widget lens(BuildContext context, Offset tilt) => AdaptiveGlass(
         shape: shape,
         settings: material.copyWith(
-          thickness: depth * (1 + 0.08 * tilt.dy),
+          thickness: depth,
           lightAngle: material.lightAngle + tilt.dx * 0.9,
         ),
         quality: refract ? GlassQuality.premium : GlassQuality.standard,
